@@ -189,6 +189,7 @@ func assertNativeCacheRecordUsageWithSettings(t *testing.T, result *OpenAIForwar
 	svc.settingService = settings
 	svc.billingService = newTestBillingServiceWithPrices(map[string]*ModelPricing{
 		"kimi-k3": {
+			Currency:           "CNY", // Fixture numbers already use the domestic billing currency.
 			InputPricePerToken: 0.001, OutputPricePerToken: 0.002, CacheReadPricePerToken: 0.0001,
 			CacheCreationPricePerToken: 0.002, SupportsCacheBreakdown: true,
 			CacheCreation5mPrice: 0.002, CacheCreation1hPrice: 0.004,

@@ -381,7 +381,8 @@ func normalizeCreateGroupInputForSimpleMode(input *CreateGroupInput) {
 	*input = CreateGroupInput{
 		Name: input.Name, Description: input.Description, I18n: input.I18n, Identity: input.Identity, Platform: input.Platform,
 		RateMultiplier: 1, SubscriptionType: SubscriptionTypeStandard,
-		StreamingACKEnabled: input.StreamingACKEnabled,
+		StreamingACKEnabled:       input.StreamingACKEnabled,
+		GrokForbiddenReplayConfig: input.GrokForbiddenReplayConfig,
 	}
 }
 
@@ -389,7 +390,7 @@ func normalizeUpdateGroupInputForSimpleMode(input *UpdateGroupInput) {
 	if input == nil {
 		return
 	}
-	*input = UpdateGroupInput{Name: input.Name, Description: input.Description, I18n: input.I18n, Identity: input.Identity, StreamingACKEnabled: input.StreamingACKEnabled}
+	*input = UpdateGroupInput{Name: input.Name, Description: input.Description, I18n: input.I18n, Identity: input.Identity, StreamingACKEnabled: input.StreamingACKEnabled, GrokForbiddenReplayConfig: input.GrokForbiddenReplayConfig}
 }
 
 func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupInput) (*Group, error) {
@@ -435,6 +436,10 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	}
 
 	platform := NormalizeGroupPlatform(input.Platform)
+	grokReplayConfig, err := normalizeGroupGrokForbiddenReplayConfig(platform, input.GrokForbiddenReplayConfig, nil)
+	if err != nil {
+		return nil, err
+	}
 	inputRouting, err := s.normalizeAndValidateGroupInputRouting(ctx, 0, platform, input.InputRouting)
 	if err != nil {
 		return nil, err
@@ -620,6 +625,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	streamingACKEnabled := input.StreamingACKEnabled
 	group := &Group{
 		StreamingACKEnabled:                  &streamingACKEnabled,
+		GrokForbiddenReplayConfig:            grokReplayConfig,
 		Name:                                 input.Name,
 		Description:                          input.Description,
 		I18n:                                 i18n,
@@ -885,6 +891,11 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	if input.Platform != "" {
 		group.Platform = input.Platform
 	}
+	grokReplayConfig, err := normalizeGroupGrokForbiddenReplayConfig(group.Platform, input.GrokForbiddenReplayConfig, group.GrokForbiddenReplayConfig)
+	if err != nil {
+		return nil, err
+	}
+	group.GrokForbiddenReplayConfig = grokReplayConfig
 	if input.RateMultiplier != nil {
 		if *input.RateMultiplier <= 0 {
 			return nil, errors.New("rate_multiplier must be > 0")

@@ -545,6 +545,11 @@
           <p class="input-hint">{{ t("admin.groups.platformHint") }}</p>
         </div>
         <GroupStreamingACKSettings v-model="createForm.streaming_ack_enabled" />
+        <GroupGrokForbiddenReplaySettings
+          v-if="createForm.platform === 'grok'"
+          ref="createGrokForbiddenReplayRef"
+          v-model="createForm.grok_forbidden_replay_config"
+        />
         <GroupInputRoutingEditor
           v-if="showCreateModal && !authStore.isSimpleMode"
           ref="createInputRoutingRef"
@@ -2271,6 +2276,11 @@
           <p class="input-hint">{{ t("admin.groups.platformNotEditable") }}</p>
         </div>
         <GroupStreamingACKSettings v-model="editForm.streaming_ack_enabled" />
+        <GroupGrokForbiddenReplaySettings
+          v-if="editForm.platform === 'grok'"
+          ref="editGrokForbiddenReplayRef"
+          v-model="editForm.grok_forbidden_replay_config"
+        />
         <GroupInputRoutingEditor
           v-if="showEditModal && !authStore.isSimpleMode"
           ref="editInputRoutingRef"
@@ -4506,6 +4516,8 @@ import GroupBalancePrechargeSettings from "@/components/admin/group/GroupBalance
 import GroupStreamingACKSettings from "@/components/admin/group/GroupStreamingACKSettings.vue";
 import GroupInputRoutingEditor from "@/components/admin/group/GroupInputRoutingEditor.vue";
 import { cloneGroupInputRouting } from "@/components/admin/group/groupInputRouting";
+import GroupGrokForbiddenReplaySettings from "@/components/admin/group/GroupGrokForbiddenReplaySettings.vue";
+import { cloneGroupGrokForbiddenReplay, normalizeGroupGrokForbiddenReplay } from "@/components/admin/group/groupGrokForbiddenReplay";
 import GroupCapacityBadge from "@/components/common/GroupCapacityBadge.vue";
 import ReasoningEffortPolicyFields from "@/components/admin/group/ReasoningEffortPolicyFields.vue";
 import CodexManifestAccountsField from "@/components/admin/group/CodexManifestAccountsField.vue";
@@ -5104,6 +5116,8 @@ const createReasoningEffortPolicyRef = ref<ReasoningEffortPolicyFieldsExpose | n
 const editReasoningEffortPolicyRef = ref<ReasoningEffortPolicyFieldsExpose | null>(null);
 const createInputRoutingRef = ref<{ validate: () => boolean } | null>(null);
 const editInputRoutingRef = ref<{ validate: () => boolean } | null>(null);
+const createGrokForbiddenReplayRef = ref<{ validate: () => boolean } | null>(null);
+const editGrokForbiddenReplayRef = ref<{ validate: () => boolean } | null>(null);
 const createIdentityRef = ref<{ validate: () => boolean } | null>(null);
 const editIdentityRef = ref<{ validate: () => boolean } | null>(null);
 
@@ -5158,6 +5172,7 @@ const submitEditAllowlistCustomEntry = () => {
 
 const createForm = reactive({
   identity: {} as GroupIdentity,
+  grok_forbidden_replay_config: cloneGroupGrokForbiddenReplay(),
   input_routing: cloneGroupInputRouting(),
   streaming_ack_enabled: false,
   name: "",
@@ -5534,6 +5549,7 @@ const convertApiFormatToRoutingRules = async (
 
 const editForm = reactive({
   identity: {} as GroupIdentity,
+  grok_forbidden_replay_config: cloneGroupGrokForbiddenReplay(),
   input_routing: cloneGroupInputRouting(),
   streaming_ack_enabled: null as boolean | null,
   name: "",
@@ -6016,6 +6032,7 @@ const openCreateModal = () => {
 
 const closeCreateModal = () => {
   showCreateModal.value = false;
+  createForm.grok_forbidden_replay_config = cloneGroupGrokForbiddenReplay();
   createForm.input_routing = cloneGroupInputRouting();
   createModelRoutingRules.value.forEach((rule) => {
     accountSearchRunner.clearKey(getCreateRuleSearchKey(rule));
@@ -6162,6 +6179,7 @@ const handleCreateGroup = async () => {
   }
   if (!validateGroupReasoningMultipliers(createForm.model_pricing)) return;
   if (createInputRoutingRef.value && !createInputRoutingRef.value.validate()) return;
+  if (createForm.platform === "grok" && createGrokForbiddenReplayRef.value && !createGrokForbiddenReplayRef.value.validate()) return;
   // 模型白名单：开启且没有任何条目时阻止提交，与后端 400 对齐。
   if (
     createModelAllowlistState.enabled &&
@@ -6178,6 +6196,7 @@ const handleCreateGroup = async () => {
     }
     const {
       video_model_prices: _createFormVideoModelPrices,
+      grok_forbidden_replay_config: _createGrokForbiddenReplay,
       ...createGroupForm
     } = createForm;
     const videoModelPrices = serializeVideoModelPrices(
@@ -6186,6 +6205,7 @@ const handleCreateGroup = async () => {
     // 构建请求数据，包含模型路由配置
     const requestData = {
       ...createGroupForm,
+      ...(createForm.platform === "grok" ? { grok_forbidden_replay_config: normalizeGroupGrokForbiddenReplay(createForm.grok_forbidden_replay_config) } : {}),
       input_routing: cloneGroupInputRouting(createForm.input_routing),
       ...normalizeGroupOpenAIForcedTiers(
         createForm.platform,
@@ -6303,6 +6323,7 @@ const handleCreateGroup = async () => {
           i18n: createForm.i18n,
           platform: createForm.platform,
           streaming_ack_enabled: createForm.streaming_ack_enabled,
+          ...(createForm.platform === "grok" ? { grok_forbidden_replay_config: normalizeGroupGrokForbiddenReplay(createForm.grok_forbidden_replay_config) } : {}),
         }
       : requestData;
     await adminAPI.groups.create(payload);
@@ -6326,6 +6347,7 @@ const handleCreateGroup = async () => {
 
 const handleEdit = async (group: AdminGroup) => {
   editingGroup.value = group;
+  editForm.grok_forbidden_replay_config = cloneGroupGrokForbiddenReplay(group.grok_forbidden_replay_config);
   editForm.input_routing = cloneGroupInputRouting(group.input_routing);
   editForm.name = group.name;
   editForm.identity = { ...group.identity };
@@ -6466,6 +6488,7 @@ const handleEdit = async (group: AdminGroup) => {
 };
 
 const closeEditModal = () => {
+  editForm.grok_forbidden_replay_config = cloneGroupGrokForbiddenReplay();
   editForm.input_routing = cloneGroupInputRouting();
   editModelRoutingRules.value.forEach((rule) => {
     accountSearchRunner.clearKey(getEditRuleSearchKey(rule));
@@ -6532,6 +6555,7 @@ const handleUpdateGroup = async () => {
   }
   if (!validateGroupReasoningMultipliers(editForm.model_pricing)) return;
   if (editInputRoutingRef.value && !editInputRoutingRef.value.validate()) return;
+  if (editForm.platform === "grok" && editGrokForbiddenReplayRef.value && !editGrokForbiddenReplayRef.value.validate()) return;
   // 模型白名单：开启且没有任何条目时阻止提交，与后端 400 对齐。
   if (
     editModelAllowlistState.enabled &&
@@ -6558,9 +6582,14 @@ const handleUpdateGroup = async () => {
       editForm.billing_output_token_multiplier = 1.0;
     }
     // 转换 fallback_group_id: null -> 0 (后端使用 0 表示清除)
-    const { streaming_ack_enabled: ackPolicy, ...groupEditFields } = editForm;
+    const {
+      streaming_ack_enabled: ackPolicy,
+      grok_forbidden_replay_config: _editGrokForbiddenReplay,
+      ...groupEditFields
+    } = editForm;
     const payload = {
       ...groupEditFields,
+      ...(editForm.platform === "grok" ? { grok_forbidden_replay_config: normalizeGroupGrokForbiddenReplay(editForm.grok_forbidden_replay_config) } : {}),
       input_routing: cloneGroupInputRouting(editForm.input_routing),
       ...(ackPolicy === null ? {} : { streaming_ack_enabled: ackPolicy }),
       ...normalizeGroupOpenAIForcedTiers(
@@ -6690,6 +6719,7 @@ const handleUpdateGroup = async () => {
       ? {
           name: editForm.name,
           identity: { ...editForm.identity },
+          ...(editForm.platform === "grok" ? { grok_forbidden_replay_config: normalizeGroupGrokForbiddenReplay(editForm.grok_forbidden_replay_config) } : {}),
           description: editForm.description,
           ...(ackPolicy === null ? {} : { streaming_ack_enabled: ackPolicy }),
           i18n: editForm.i18n,

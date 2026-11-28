@@ -263,6 +263,11 @@ func (Group) Fields() []ent.Field {
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
 			Comment("按预估输入 Token 和请求类型限制候选账号；保持入口分组计费"),
 
+		field.JSON("grok_forbidden_replay_config", &domain.GrokForbiddenReplayConfig{}).
+			Optional().
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Comment("Grok 分组 403 重复请求保护；NULL 保留兼容默认规则"),
+
 		// MCP XML 协议注入开关 (added by migration 042)
 		field.Bool("mcp_xml_inject").
 			Default(true).

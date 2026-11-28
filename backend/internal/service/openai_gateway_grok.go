@@ -2026,7 +2026,7 @@ func (s *OpenAIGatewayService) handleGrokAccountUpstreamError(ctx context.Contex
 	}
 	// Content-policy 403s are recorded too: they are request-scoped, still
 	// billed, and the most common target of blind downstream replays.
-	recordGrokForbiddenReplayUpstreamStatus(ctx, statusCode)
+	recordGrokForbiddenReplayUpstreamStatus(ctx, statusCode, responseBody)
 	if isGrokContentPolicyRejection(statusCode, responseBody) {
 		return
 	}

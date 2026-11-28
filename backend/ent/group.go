@@ -134,6 +134,8 @@ type Group struct {
 	ModelRoutingEnabled bool `json:"model_routing_enabled,omitempty"`
 	// 按预估输入 Token 和请求类型限制候选账号；保持入口分组计费
 	InputRouting domain.GroupInputRoutingConfig `json:"input_routing,omitempty"`
+	// Grok 分组 403 重复请求保护；NULL 保留兼容默认规则
+	GrokForbiddenReplayConfig *domain.GrokForbiddenReplayConfig `json:"grok_forbidden_replay_config,omitempty"`
 	// 是否注入 MCP XML 调用协议提示词（仅 antigravity 平台）
 	McpXMLInject bool `json:"mcp_xml_inject,omitempty"`
 	// 支持的模型系列：claude, gemini_text, gemini_image
@@ -282,7 +284,7 @@ func (*Group) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case group.FieldI18n, group.FieldIdentity, group.FieldVideoModelPrices, group.FieldModelPricing, group.FieldModelRouting, group.FieldInputRouting, group.FieldSupportedModelScopes, group.FieldMessagesDispatchModelConfig, group.FieldModelAllowlist, group.FieldCodexModelsManifestConfig, group.FieldReasoningEffortMappings:
+		case group.FieldI18n, group.FieldIdentity, group.FieldVideoModelPrices, group.FieldModelPricing, group.FieldModelRouting, group.FieldInputRouting, group.FieldGrokForbiddenReplayConfig, group.FieldSupportedModelScopes, group.FieldMessagesDispatchModelConfig, group.FieldModelAllowlist, group.FieldCodexModelsManifestConfig, group.FieldReasoningEffortMappings:
 			values[i] = new([]byte)
 		case group.FieldPeakRateEnabled, group.FieldIsExclusive, group.FieldStreamingAckEnabled, group.FieldAllowImageGeneration, group.FieldAllowBatchImageGeneration, group.FieldImageCountBilling, group.FieldImageRateIndependent, group.FieldVideoRateIndependent, group.FieldAudioRateIndependent, group.FieldLongContextPricingEnabled, group.FieldClaudeCodeOnly, group.FieldModelRoutingEnabled, group.FieldMcpXMLInject, group.FieldAllowMessagesDispatch, group.FieldAllowLive, group.FieldForceOpenaiFast, group.FieldForceOpenaiUltrafast, group.FieldFreeOpenaiFast, group.FieldRequireOauthOnly, group.FieldRequirePrivacySet, group.FieldProfitControlEnabled:
 			values[i] = new(sql.NullBool)
@@ -687,6 +689,14 @@ func (_m *Group) assignValues(columns []string, values []any) error {
 			} else if value != nil && len(*value) > 0 {
 				if err := json.Unmarshal(*value, &_m.InputRouting); err != nil {
 					return fmt.Errorf("unmarshal field input_routing: %w", err)
+				}
+			}
+		case group.FieldGrokForbiddenReplayConfig:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field grok_forbidden_replay_config", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.GrokForbiddenReplayConfig); err != nil {
+					return fmt.Errorf("unmarshal field grok_forbidden_replay_config: %w", err)
 				}
 			}
 		case group.FieldMcpXMLInject:
@@ -1111,6 +1121,9 @@ func (_m *Group) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("input_routing=")
 	builder.WriteString(fmt.Sprintf("%v", _m.InputRouting))
+	builder.WriteString(", ")
+	builder.WriteString("grok_forbidden_replay_config=")
+	builder.WriteString(fmt.Sprintf("%v", _m.GrokForbiddenReplayConfig))
 	builder.WriteString(", ")
 	builder.WriteString("mcp_xml_inject=")
 	builder.WriteString(fmt.Sprintf("%v", _m.McpXMLInject))

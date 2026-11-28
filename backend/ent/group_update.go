@@ -1101,6 +1101,18 @@ func (_u *GroupUpdate) SetNillableInputRouting(v *domain.GroupInputRoutingConfig
 	return _u
 }
 
+// SetGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field.
+func (_u *GroupUpdate) SetGrokForbiddenReplayConfig(v *domain.GrokForbiddenReplayConfig) *GroupUpdate {
+	_u.mutation.SetGrokForbiddenReplayConfig(v)
+	return _u
+}
+
+// ClearGrokForbiddenReplayConfig clears the value of the "grok_forbidden_replay_config" field.
+func (_u *GroupUpdate) ClearGrokForbiddenReplayConfig() *GroupUpdate {
+	_u.mutation.ClearGrokForbiddenReplayConfig()
+	return _u
+}
+
 // SetMcpXMLInject sets the "mcp_xml_inject" field.
 func (_u *GroupUpdate) SetMcpXMLInject(v bool) *GroupUpdate {
 	_u.mutation.SetMcpXMLInject(v)
@@ -2091,6 +2103,12 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.InputRouting(); ok {
 		_spec.SetField(group.FieldInputRouting, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.GrokForbiddenReplayConfig(); ok {
+		_spec.SetField(group.FieldGrokForbiddenReplayConfig, field.TypeJSON, value)
+	}
+	if _u.mutation.GrokForbiddenReplayConfigCleared() {
+		_spec.ClearField(group.FieldGrokForbiddenReplayConfig, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.McpXMLInject(); ok {
 		_spec.SetField(group.FieldMcpXMLInject, field.TypeBool, value)
@@ -3555,6 +3573,18 @@ func (_u *GroupUpdateOne) SetNillableInputRouting(v *domain.GroupInputRoutingCon
 	return _u
 }
 
+// SetGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field.
+func (_u *GroupUpdateOne) SetGrokForbiddenReplayConfig(v *domain.GrokForbiddenReplayConfig) *GroupUpdateOne {
+	_u.mutation.SetGrokForbiddenReplayConfig(v)
+	return _u
+}
+
+// ClearGrokForbiddenReplayConfig clears the value of the "grok_forbidden_replay_config" field.
+func (_u *GroupUpdateOne) ClearGrokForbiddenReplayConfig() *GroupUpdateOne {
+	_u.mutation.ClearGrokForbiddenReplayConfig()
+	return _u
+}
+
 // SetMcpXMLInject sets the "mcp_xml_inject" field.
 func (_u *GroupUpdateOne) SetMcpXMLInject(v bool) *GroupUpdateOne {
 	_u.mutation.SetMcpXMLInject(v)
@@ -4575,6 +4605,12 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.InputRouting(); ok {
 		_spec.SetField(group.FieldInputRouting, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.GrokForbiddenReplayConfig(); ok {
+		_spec.SetField(group.FieldGrokForbiddenReplayConfig, field.TypeJSON, value)
+	}
+	if _u.mutation.GrokForbiddenReplayConfigCleared() {
+		_spec.ClearField(group.FieldGrokForbiddenReplayConfig, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.McpXMLInject(); ok {
 		_spec.SetField(group.FieldMcpXMLInject, field.TypeBool, value)

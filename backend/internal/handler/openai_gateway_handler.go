@@ -621,7 +621,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	requestPlatform := openAICompatibleRequestPlatform(c.Request.Context(), apiKey)
 
 	// Grok：拦截下游对已被上游 403 拒绝请求的盲目重放（xAI 对 403 也计费）。
-	finishForbiddenGuard, forbiddenBlocked := beginGrokForbiddenReplayGuard(c, reqLog, apiKey.ID, requestPlatform, sessionHashBody, h.errorResponse)
+	finishForbiddenGuard, forbiddenBlocked := beginGrokForbiddenReplayGuard(c, reqLog, apiKey.ID, requestPlatform, sessionHashBody, h.errorResponse, apiKey.Group)
 	if forbiddenBlocked {
 		return
 	}
@@ -1316,7 +1316,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 	requestPlatform := openAICompatibleRequestPlatform(c.Request.Context(), apiKey)
 
 	// Grok：拦截下游对已被上游 403 拒绝请求的盲目重放（xAI 对 403 也计费）。
-	finishForbiddenGuard, forbiddenBlocked := beginGrokForbiddenReplayGuard(c, reqLog, apiKey.ID, requestPlatform, body, h.anthropicErrorResponse)
+	finishForbiddenGuard, forbiddenBlocked := beginGrokForbiddenReplayGuard(c, reqLog, apiKey.ID, requestPlatform, body, h.anthropicErrorResponse, apiKey.Group)
 	if forbiddenBlocked {
 		return
 	}

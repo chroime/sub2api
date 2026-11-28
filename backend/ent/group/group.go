@@ -130,6 +130,8 @@ const (
 	FieldModelRoutingEnabled = "model_routing_enabled"
 	// FieldInputRouting holds the string denoting the input_routing field in the database.
 	FieldInputRouting = "input_routing"
+	// FieldGrokForbiddenReplayConfig holds the string denoting the grok_forbidden_replay_config field in the database.
+	FieldGrokForbiddenReplayConfig = "grok_forbidden_replay_config"
 	// FieldMcpXMLInject holds the string denoting the mcp_xml_inject field in the database.
 	FieldMcpXMLInject = "mcp_xml_inject"
 	// FieldSupportedModelScopes holds the string denoting the supported_model_scopes field in the database.
@@ -304,6 +306,7 @@ var Columns = []string{
 	FieldModelRouting,
 	FieldModelRoutingEnabled,
 	FieldInputRouting,
+	FieldGrokForbiddenReplayConfig,
 	FieldMcpXMLInject,
 	FieldSupportedModelScopes,
 	FieldSortOrder,

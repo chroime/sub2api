@@ -249,6 +249,9 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 	if groupIn.DuplicateOperationID != "" {
 		builder = builder.SetDuplicateOperationID(groupIn.DuplicateOperationID)
 	}
+	if groupIn.GrokForbiddenReplayConfig != nil {
+		builder = builder.SetGrokForbiddenReplayConfig(service.CloneGrokForbiddenReplayConfig(groupIn.GrokForbiddenReplayConfig))
+	}
 
 	// 设置模型路由配置
 	if groupIn.ModelRouting != nil {
@@ -459,6 +462,11 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		SetProfitSafetyBuffer(groupIn.ProfitSafetyBuffer)
 
 	// 显式处理可空字段：nil 需要 clear，非 nil 需要 set。
+	if groupIn.GrokForbiddenReplayConfig != nil {
+		builder = builder.SetGrokForbiddenReplayConfig(service.CloneGrokForbiddenReplayConfig(groupIn.GrokForbiddenReplayConfig))
+	} else {
+		builder = builder.ClearGrokForbiddenReplayConfig()
+	}
 	if groupIn.StreamingACKEnabled != nil {
 		builder = builder.SetStreamingAckEnabled(*groupIn.StreamingACKEnabled)
 	} else {

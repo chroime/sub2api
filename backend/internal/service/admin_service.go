@@ -237,6 +237,7 @@ type AdminBoundAuthIdentityChannel struct {
 }
 
 type CreateGroupInput struct {
+	GrokForbiddenReplayConfig            *GrokForbiddenReplayConfig
 	StreamingACKEnabled                  bool
 	Name                                 string
 	Description                          string
@@ -330,6 +331,7 @@ type CreateGroupInput struct {
 }
 
 type UpdateGroupInput struct {
+	GrokForbiddenReplayConfig            *GrokForbiddenReplayConfig
 	StreamingACKEnabled                  *bool // nil preserves the existing legacy or explicit policy
 	Name                                 string
 	Description                          *string

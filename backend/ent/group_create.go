@@ -788,6 +788,12 @@ func (_c *GroupCreate) SetNillableInputRouting(v *domain.GroupInputRoutingConfig
 	return _c
 }
 
+// SetGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field.
+func (_c *GroupCreate) SetGrokForbiddenReplayConfig(v *domain.GrokForbiddenReplayConfig) *GroupCreate {
+	_c.mutation.SetGrokForbiddenReplayConfig(v)
+	return _c
+}
+
 // SetMcpXMLInject sets the "mcp_xml_inject" field.
 func (_c *GroupCreate) SetMcpXMLInject(v bool) *GroupCreate {
 	_c.mutation.SetMcpXMLInject(v)
@@ -1914,6 +1920,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.InputRouting(); ok {
 		_spec.SetField(group.FieldInputRouting, field.TypeJSON, value)
 		_node.InputRouting = value
+	}
+	if value, ok := _c.mutation.GrokForbiddenReplayConfig(); ok {
+		_spec.SetField(group.FieldGrokForbiddenReplayConfig, field.TypeJSON, value)
+		_node.GrokForbiddenReplayConfig = value
 	}
 	if value, ok := _c.mutation.McpXMLInject(); ok {
 		_spec.SetField(group.FieldMcpXMLInject, field.TypeBool, value)
@@ -3112,6 +3122,24 @@ func (u *GroupUpsert) SetInputRouting(v domain.GroupInputRoutingConfig) *GroupUp
 // UpdateInputRouting sets the "input_routing" field to the value that was provided on create.
 func (u *GroupUpsert) UpdateInputRouting() *GroupUpsert {
 	u.SetExcluded(group.FieldInputRouting)
+	return u
+}
+
+// SetGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field.
+func (u *GroupUpsert) SetGrokForbiddenReplayConfig(v *domain.GrokForbiddenReplayConfig) *GroupUpsert {
+	u.Set(group.FieldGrokForbiddenReplayConfig, v)
+	return u
+}
+
+// UpdateGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateGrokForbiddenReplayConfig() *GroupUpsert {
+	u.SetExcluded(group.FieldGrokForbiddenReplayConfig)
+	return u
+}
+
+// ClearGrokForbiddenReplayConfig clears the value of the "grok_forbidden_replay_config" field.
+func (u *GroupUpsert) ClearGrokForbiddenReplayConfig() *GroupUpsert {
+	u.SetNull(group.FieldGrokForbiddenReplayConfig)
 	return u
 }
 
@@ -4556,6 +4584,27 @@ func (u *GroupUpsertOne) SetInputRouting(v domain.GroupInputRoutingConfig) *Grou
 func (u *GroupUpsertOne) UpdateInputRouting() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateInputRouting()
+	})
+}
+
+// SetGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field.
+func (u *GroupUpsertOne) SetGrokForbiddenReplayConfig(v *domain.GrokForbiddenReplayConfig) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetGrokForbiddenReplayConfig(v)
+	})
+}
+
+// UpdateGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateGrokForbiddenReplayConfig() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateGrokForbiddenReplayConfig()
+	})
+}
+
+// ClearGrokForbiddenReplayConfig clears the value of the "grok_forbidden_replay_config" field.
+func (u *GroupUpsertOne) ClearGrokForbiddenReplayConfig() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearGrokForbiddenReplayConfig()
 	})
 }
 
@@ -6212,6 +6261,27 @@ func (u *GroupUpsertBulk) SetInputRouting(v domain.GroupInputRoutingConfig) *Gro
 func (u *GroupUpsertBulk) UpdateInputRouting() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateInputRouting()
+	})
+}
+
+// SetGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field.
+func (u *GroupUpsertBulk) SetGrokForbiddenReplayConfig(v *domain.GrokForbiddenReplayConfig) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetGrokForbiddenReplayConfig(v)
+	})
+}
+
+// UpdateGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateGrokForbiddenReplayConfig() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateGrokForbiddenReplayConfig()
+	})
+}
+
+// ClearGrokForbiddenReplayConfig clears the value of the "grok_forbidden_replay_config" field.
+func (u *GroupUpsertBulk) ClearGrokForbiddenReplayConfig() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearGrokForbiddenReplayConfig()
 	})
 }
 

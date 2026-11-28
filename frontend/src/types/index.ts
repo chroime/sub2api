@@ -605,6 +605,25 @@ export interface GroupInputRoutingConfig {
   rules: GroupInputRoutingRule[]
 }
 
+export interface GroupGrokForbiddenReplayRule {
+  id: string
+  name: string
+  enabled: boolean
+  error_match: 'all' | 'content_policy' | 'keywords'
+  keywords: string[]
+  request_match: 'exact' | 'json'
+  threshold: number
+  window_seconds: number
+  cooldown_seconds: number
+}
+
+export interface GroupGrokForbiddenReplayConfig {
+  enabled: boolean
+  /** Assigned by the server when the policy changes. */
+  revision?: string
+  rules: GroupGrokForbiddenReplayRule[]
+}
+
 // 用户侧接口返回的 name / description 已由后端按请求语言（Accept-Language）选好
 export interface Group {
   id: number
@@ -675,6 +694,7 @@ export interface Group {
 
 export interface AdminGroup extends Group {
   input_routing?: GroupInputRoutingConfig
+  grok_forbidden_replay_config?: GroupGrokForbiddenReplayConfig | null
 	// 仅管理员可见：下游计费 Token 修正倍率。
 	billing_input_token_multiplier: number
 	billing_output_token_multiplier: number
@@ -851,6 +871,7 @@ export interface UpdateApiKeyRequest {
 export interface CreateGroupRequest {
   identity?: GroupIdentity
   input_routing?: GroupInputRoutingConfig
+  grok_forbidden_replay_config?: GroupGrokForbiddenReplayConfig | null
   streaming_ack_enabled?: boolean
   name: string
   description?: string | null
@@ -928,6 +949,7 @@ export interface CreateGroupRequest {
 export interface UpdateGroupRequest {
   identity?: GroupIdentity
   input_routing?: GroupInputRoutingConfig
+  grok_forbidden_replay_config?: GroupGrokForbiddenReplayConfig | null
   streaming_ack_enabled?: boolean
   name?: string
   description?: string | null

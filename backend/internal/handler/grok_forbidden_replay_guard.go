@@ -25,12 +25,19 @@ func beginGrokForbiddenReplayGuard(
 	requestPlatform string,
 	body []byte,
 	writeError func(c *gin.Context, status int, errType, message string),
+	group *service.Group,
 ) (finish func(), blocked bool) {
 	noop := func() {}
 	if c == nil || c.Request == nil || requestPlatform != service.PlatformGrok {
 		return noop, false
 	}
-	guard := service.NewGrokForbiddenReplayGuard(apiKeyID, c.Request.URL.Path, body)
+	var groupID int64
+	var config *service.GrokForbiddenReplayConfig
+	if group != nil {
+		groupID = group.ID
+		config = group.GrokForbiddenReplayConfig
+	}
+	guard := service.NewGrokForbiddenReplayGuardWithConfig(apiKeyID, groupID, c.Request.URL.Path, body, config)
 	if wait, scope, ok := guard.Blocked(time.Now()); ok {
 		retryAfter := int(math.Ceil(wait.Seconds()))
 		if retryAfter < 1 {
@@ -39,6 +46,7 @@ func beginGrokForbiddenReplayGuard(
 		if reqLog != nil {
 			reqLog.Warn("grok.forbidden_replay_blocked",
 				zap.String("scope", scope),
+				zap.String("rule_id", guard.BlockedRuleID()),
 				zap.Int("retry_after_seconds", retryAfter),
 			)
 		}

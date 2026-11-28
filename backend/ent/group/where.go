@@ -2500,6 +2500,16 @@ func ModelRoutingEnabledNEQ(v bool) predicate.Group {
 	return predicate.Group(sql.FieldNEQ(FieldModelRoutingEnabled, v))
 }
 
+// GrokForbiddenReplayConfigIsNil applies the IsNil predicate on the "grok_forbidden_replay_config" field.
+func GrokForbiddenReplayConfigIsNil() predicate.Group {
+	return predicate.Group(sql.FieldIsNull(FieldGrokForbiddenReplayConfig))
+}
+
+// GrokForbiddenReplayConfigNotNil applies the NotNil predicate on the "grok_forbidden_replay_config" field.
+func GrokForbiddenReplayConfigNotNil() predicate.Group {
+	return predicate.Group(sql.FieldNotNull(FieldGrokForbiddenReplayConfig))
+}
+
 // McpXMLInjectEQ applies the EQ predicate on the "mcp_xml_inject" field.
 func McpXMLInjectEQ(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldMcpXMLInject, v))

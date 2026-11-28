@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 34 // v34: preserve the group UltraFast request policy
+const apiKeyAuthSnapshotVersion = 35 // v35: include group Grok 403 replay protection
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -424,6 +424,7 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			ModelRouting:                         apiKey.Group.ModelRouting,
 			ModelRoutingEnabled:                  apiKey.Group.ModelRoutingEnabled,
 			InputRouting:                         CloneGroupInputRouting(apiKey.Group.InputRouting),
+			GrokForbiddenReplayConfig:            CloneGrokForbiddenReplayConfig(apiKey.Group.GrokForbiddenReplayConfig),
 			MCPXMLInject:                         apiKey.Group.MCPXMLInject,
 			SupportedModelScopes:                 apiKey.Group.SupportedModelScopes,
 			AllowMessagesDispatch:                apiKey.Group.AllowMessagesDispatch,
@@ -542,6 +543,7 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			ModelRouting:                         snapshot.Group.ModelRouting,
 			ModelRoutingEnabled:                  snapshot.Group.ModelRoutingEnabled,
 			InputRouting:                         CloneGroupInputRouting(snapshot.Group.InputRouting),
+			GrokForbiddenReplayConfig:            CloneGrokForbiddenReplayConfig(snapshot.Group.GrokForbiddenReplayConfig),
 			MCPXMLInject:                         snapshot.Group.MCPXMLInject,
 			SupportedModelScopes:                 snapshot.Group.SupportedModelScopes,
 			AllowMessagesDispatch:                snapshot.Group.AllowMessagesDispatch,

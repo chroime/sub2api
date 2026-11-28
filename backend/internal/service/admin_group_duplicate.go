@@ -96,6 +96,7 @@ func cloneGroupMessagesDispatchModelConfig(value OpenAIMessagesDispatchModelConf
 func cloneGroupForDuplicate(source *Group, operationID string) *Group {
 	return &Group{
 		StreamingACKEnabled:                  cloneGroupValuePointer(source.StreamingACKEnabled),
+		GrokForbiddenReplayConfig:            cloneGrokForbiddenReplayConfigForDuplicate(source.GrokForbiddenReplayConfig),
 		Name:                                 duplicateGroupName(source.Name, 1),
 		Description:                          source.Description,
 		I18n:                                 cloneGroupI18nForDuplicate(source.I18n),

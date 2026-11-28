@@ -714,12 +714,14 @@ func TestBalancePrechargeRepository_QuotaFailureRollsBackCaptureAndDedup(t *test
 	ctx := context.Background()
 	_, err := holds.ReserveBalancePrecharge(ctx, prechargeCommand("rollback"))
 	require.NoError(t, err)
-	_, err = db.Exec(`UPDATE api_keys SET deleted_at=NOW() WHERE id=1`)
+	// Deleted keys deliberately skip key counters while settling valid in-flight
+	// usage. Force a real SQL quota failure to exercise transaction rollback.
+	_, err = db.Exec(`ALTER TABLE api_keys ADD CONSTRAINT reject_test_quota CHECK (quota_used < 0.1)`)
 	require.NoError(t, err)
 	cmd := prechargeUsage("rollback-usage", "rollback", .5)
 	cmd.APIKeyQuotaCost = .5
 	_, err = billing.Apply(ctx, cmd)
-	require.ErrorIs(t, err, service.ErrAPIKeyNotFound)
+	require.ErrorContains(t, err, "reject_test_quota")
 	assertPrechargeWallet(t, db, "3.00000000", "2.00000000")
 	var state string
 	require.NoError(t, db.QueryRow(`SELECT state FROM balance_precharges WHERE id='rollback'`).Scan(&state))
@@ -727,7 +729,7 @@ func TestBalancePrechargeRepository_QuotaFailureRollsBackCaptureAndDedup(t *test
 	var count int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM usage_billing_dedup`).Scan(&count))
 	require.Zero(t, count)
-	_, err = db.Exec(`UPDATE api_keys SET deleted_at=NULL WHERE id=1`)
+	_, err = db.Exec(`ALTER TABLE api_keys DROP CONSTRAINT reject_test_quota`)
 	require.NoError(t, err)
 	result, err := billing.Apply(ctx, cmd)
 	require.NoError(t, err)

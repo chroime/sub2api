@@ -8,6 +8,7 @@ import audit from './audit'
 import promptAudit from './promptAudit'
 import plugins from './plugins'
 import groupInputRouting from './groupInputRouting'
+import groupGrokForbiddenReplay from './groupGrokForbiddenReplay'
 
 export default {
   ...overview,
@@ -19,5 +20,5 @@ export default {
   ...audit,
   ...promptAudit,
   ...plugins,
-  groups: { ...overview.groups, inputRouting: groupInputRouting },
+  groups: { ...overview.groups, inputRouting: groupInputRouting, grokForbiddenReplay: groupGrokForbiddenReplay },
 }

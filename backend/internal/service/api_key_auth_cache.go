@@ -61,6 +61,7 @@ type APIKeyAuthUserSnapshot struct {
 
 // APIKeyAuthGroupSnapshot 分组快照
 type APIKeyAuthGroupSnapshot struct {
+	GrokForbiddenReplayConfig            *GrokForbiddenReplayConfig    `json:"grok_forbidden_replay_config"`
 	ID                                   int64                         `json:"id"`
 	Name                                 string                        `json:"name"`
 	Platform                             string                        `json:"platform"`

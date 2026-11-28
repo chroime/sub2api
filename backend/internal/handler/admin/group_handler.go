@@ -136,14 +136,15 @@ func (h *GroupHandler) rejectUnsupportedSimpleModeOperation(c *gin.Context, oper
 }
 
 type simpleModeGroupResponse struct {
-	StreamingACKEnabled *bool                 `json:"streaming_ack_enabled"`
-	ID                  int64                 `json:"id"`
-	Name                string                `json:"name"`
-	Description         string                `json:"description"`
-	I18n                service.GroupI18n     `json:"i18n,omitempty"`
-	Identity            service.GroupIdentity `json:"identity"`
-	Platform            string                `json:"platform"`
-	Status              string                `json:"status"`
+	GrokForbiddenReplayConfig *service.GrokForbiddenReplayConfig `json:"grok_forbidden_replay_config,omitempty"`
+	StreamingACKEnabled       *bool                              `json:"streaming_ack_enabled"`
+	ID                        int64                              `json:"id"`
+	Name                      string                             `json:"name"`
+	Description               string                             `json:"description"`
+	I18n                      service.GroupI18n                  `json:"i18n,omitempty"`
+	Identity                  service.GroupIdentity              `json:"identity"`
+	Platform                  string                             `json:"platform"`
+	Status                    string                             `json:"status"`
 
 	AccountCount            int64     `json:"account_count,omitempty"`
 	ActiveAccountCount      int64     `json:"active_account_count,omitempty"`
@@ -158,8 +159,9 @@ func groupForSimpleMode(group *service.Group) *simpleModeGroupResponse {
 		return nil
 	}
 	return &simpleModeGroupResponse{
-		StreamingACKEnabled: group.StreamingACKEnabled,
-		ID:                  group.ID, Name: group.Name, Description: group.Description, Platform: group.Platform,
+		StreamingACKEnabled:       group.StreamingACKEnabled,
+		GrokForbiddenReplayConfig: service.CloneGrokForbiddenReplayConfig(group.GrokForbiddenReplayConfig),
+		ID:                        group.ID, Name: group.Name, Description: group.Description, Platform: group.Platform,
 		I18n:               group.I18n,
 		Identity:           group.Identity,
 		Status:             group.Status,
@@ -173,7 +175,7 @@ func sanitizeCreateGroupRequestForSimpleMode(req *CreateGroupRequest) {
 	if req == nil {
 		return
 	}
-	allowed := CreateGroupRequest{Name: req.Name, Description: req.Description, I18n: req.I18n, Identity: req.Identity, Platform: req.Platform, StreamingACKEnabled: req.StreamingACKEnabled}
+	allowed := CreateGroupRequest{Name: req.Name, Description: req.Description, I18n: req.I18n, Identity: req.Identity, Platform: req.Platform, StreamingACKEnabled: req.StreamingACKEnabled, GrokForbiddenReplayConfig: req.GrokForbiddenReplayConfig}
 	allowed.RateMultiplier = 1
 	allowed.SubscriptionType = service.SubscriptionTypeStandard
 	*req = allowed
@@ -183,29 +185,30 @@ func sanitizeUpdateGroupRequestForSimpleMode(req *UpdateGroupRequest) {
 	if req == nil {
 		return
 	}
-	*req = UpdateGroupRequest{Name: req.Name, Description: req.Description, I18n: req.I18n, Identity: req.Identity, StreamingACKEnabled: req.StreamingACKEnabled}
+	*req = UpdateGroupRequest{Name: req.Name, Description: req.Description, I18n: req.I18n, Identity: req.Identity, StreamingACKEnabled: req.StreamingACKEnabled, GrokForbiddenReplayConfig: req.GrokForbiddenReplayConfig}
 }
 
 // CreateGroupRequest represents create group request
 type CreateGroupRequest struct {
-	StreamingACKEnabled                  bool                          `json:"streaming_ack_enabled"`
-	Name                                 string                        `json:"name" binding:"required"`
-	Description                          string                        `json:"description"`
-	I18n                                 service.GroupI18n             `json:"i18n"`
-	Identity                             service.GroupIdentity         `json:"identity"`
-	Platform                             string                        `json:"platform" binding:"omitempty,group_platform"`
-	RateMultiplier                       float64                       `json:"rate_multiplier"`
-	BillingInputTokenMultiplier          float64                       `json:"billing_input_token_multiplier"`
-	BillingOutputTokenMultiplier         float64                       `json:"billing_output_token_multiplier"`
-	BillingUnifiedTokenMultiplier        float64                       `json:"billing_unified_token_multiplier"`
-	BillingTokenAdjustmentMinInputTokens *int                          `json:"billing_token_adjustment_min_input_tokens"`
-	IsExclusive                          bool                          `json:"is_exclusive"`
-	SubscriptionType                     string                        `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
-	DailyLimitUSD                        optionalLimitField            `json:"daily_limit_usd"`
-	WeeklyLimitUSD                       optionalLimitField            `json:"weekly_limit_usd"`
-	MonthlyLimitUSD                      optionalLimitField            `json:"monthly_limit_usd"`
-	LongContextPricingEnabled            bool                          `json:"long_context_pricing_enabled"`
-	ModelPricing                         []service.ChannelModelPricing `json:"model_pricing"`
+	GrokForbiddenReplayConfig            *service.GrokForbiddenReplayConfig `json:"grok_forbidden_replay_config"`
+	StreamingACKEnabled                  bool                               `json:"streaming_ack_enabled"`
+	Name                                 string                             `json:"name" binding:"required"`
+	Description                          string                             `json:"description"`
+	I18n                                 service.GroupI18n                  `json:"i18n"`
+	Identity                             service.GroupIdentity              `json:"identity"`
+	Platform                             string                             `json:"platform" binding:"omitempty,group_platform"`
+	RateMultiplier                       float64                            `json:"rate_multiplier"`
+	BillingInputTokenMultiplier          float64                            `json:"billing_input_token_multiplier"`
+	BillingOutputTokenMultiplier         float64                            `json:"billing_output_token_multiplier"`
+	BillingUnifiedTokenMultiplier        float64                            `json:"billing_unified_token_multiplier"`
+	BillingTokenAdjustmentMinInputTokens *int                               `json:"billing_token_adjustment_min_input_tokens"`
+	IsExclusive                          bool                               `json:"is_exclusive"`
+	SubscriptionType                     string                             `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
+	DailyLimitUSD                        optionalLimitField                 `json:"daily_limit_usd"`
+	WeeklyLimitUSD                       optionalLimitField                 `json:"weekly_limit_usd"`
+	MonthlyLimitUSD                      optionalLimitField                 `json:"monthly_limit_usd"`
+	LongContextPricingEnabled            bool                               `json:"long_context_pricing_enabled"`
+	ModelPricing                         []service.ChannelModelPricing      `json:"model_pricing"`
 	// 图片生成计费配置（antigravity 和 gemini 平台使用，负数表示清除配置）
 	AllowImageGeneration            *bool                         `json:"allow_image_generation"`
 	AllowBatchImageGeneration       bool                          `json:"allow_batch_image_generation"`
@@ -274,25 +277,26 @@ type CreateGroupRequest struct {
 
 // UpdateGroupRequest represents update group request
 type UpdateGroupRequest struct {
-	StreamingACKEnabled                  *bool                          `json:"streaming_ack_enabled"`
-	Name                                 string                         `json:"name"`
-	Description                          *string                        `json:"description"`
-	I18n                                 *service.GroupI18n             `json:"i18n"`
-	Identity                             *service.GroupIdentity         `json:"identity"`
-	Platform                             string                         `json:"platform" binding:"omitempty,group_platform"`
-	RateMultiplier                       *float64                       `json:"rate_multiplier"`
-	BillingInputTokenMultiplier          *float64                       `json:"billing_input_token_multiplier"`
-	BillingOutputTokenMultiplier         *float64                       `json:"billing_output_token_multiplier"`
-	BillingUnifiedTokenMultiplier        *float64                       `json:"billing_unified_token_multiplier"`
-	BillingTokenAdjustmentMinInputTokens *int                           `json:"billing_token_adjustment_min_input_tokens"`
-	IsExclusive                          *bool                          `json:"is_exclusive"`
-	Status                               string                         `json:"status" binding:"omitempty,oneof=active inactive"`
-	SubscriptionType                     string                         `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
-	DailyLimitUSD                        optionalLimitField             `json:"daily_limit_usd"`
-	WeeklyLimitUSD                       optionalLimitField             `json:"weekly_limit_usd"`
-	MonthlyLimitUSD                      optionalLimitField             `json:"monthly_limit_usd"`
-	LongContextPricingEnabled            *bool                          `json:"long_context_pricing_enabled"`
-	ModelPricing                         *[]service.ChannelModelPricing `json:"model_pricing"`
+	GrokForbiddenReplayConfig            *service.GrokForbiddenReplayConfig `json:"grok_forbidden_replay_config"`
+	StreamingACKEnabled                  *bool                              `json:"streaming_ack_enabled"`
+	Name                                 string                             `json:"name"`
+	Description                          *string                            `json:"description"`
+	I18n                                 *service.GroupI18n                 `json:"i18n"`
+	Identity                             *service.GroupIdentity             `json:"identity"`
+	Platform                             string                             `json:"platform" binding:"omitempty,group_platform"`
+	RateMultiplier                       *float64                           `json:"rate_multiplier"`
+	BillingInputTokenMultiplier          *float64                           `json:"billing_input_token_multiplier"`
+	BillingOutputTokenMultiplier         *float64                           `json:"billing_output_token_multiplier"`
+	BillingUnifiedTokenMultiplier        *float64                           `json:"billing_unified_token_multiplier"`
+	BillingTokenAdjustmentMinInputTokens *int                               `json:"billing_token_adjustment_min_input_tokens"`
+	IsExclusive                          *bool                              `json:"is_exclusive"`
+	Status                               string                             `json:"status" binding:"omitempty,oneof=active inactive"`
+	SubscriptionType                     string                             `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
+	DailyLimitUSD                        optionalLimitField                 `json:"daily_limit_usd"`
+	WeeklyLimitUSD                       optionalLimitField                 `json:"weekly_limit_usd"`
+	MonthlyLimitUSD                      optionalLimitField                 `json:"monthly_limit_usd"`
+	LongContextPricingEnabled            *bool                              `json:"long_context_pricing_enabled"`
+	ModelPricing                         *[]service.ChannelModelPricing     `json:"model_pricing"`
 	// 图片生成计费配置（antigravity 和 gemini 平台使用，负数表示清除配置）
 	AllowImageGeneration            *bool                         `json:"allow_image_generation"`
 	AllowBatchImageGeneration       *bool                         `json:"allow_batch_image_generation"`
@@ -747,6 +751,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		ModelRouting:                         req.ModelRouting,
 		ModelRoutingEnabled:                  req.ModelRoutingEnabled,
 		InputRouting:                         req.InputRouting,
+		GrokForbiddenReplayConfig:            req.GrokForbiddenReplayConfig,
 		MCPXMLInject:                         req.MCPXMLInject,
 		SupportedModelScopes:                 req.SupportedModelScopes,
 		AllowMessagesDispatch:                req.AllowMessagesDispatch,
@@ -905,6 +910,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		ModelRouting:                         req.ModelRouting,
 		ModelRoutingEnabled:                  req.ModelRoutingEnabled,
 		InputRouting:                         req.InputRouting,
+		GrokForbiddenReplayConfig:            req.GrokForbiddenReplayConfig,
 		MCPXMLInject:                         req.MCPXMLInject,
 		SupportedModelScopes:                 req.SupportedModelScopes,
 		AllowMessagesDispatch:                req.AllowMessagesDispatch,

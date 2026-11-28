@@ -153,6 +153,7 @@ func GroupFromServiceAdmin(g *service.Group) *AdminGroup {
 		BillingUnifiedTokenMultiplier:        g.BillingUnifiedTokenMultiplier,
 		BillingTokenAdjustmentMinInputTokens: g.BillingTokenAdjustmentMinInputTokens,
 		StreamingACKEnabled:                  g.StreamingACKEnabled,
+		GrokForbiddenReplayConfig:            service.CloneGrokForbiddenReplayConfig(g.GrokForbiddenReplayConfig),
 		ForceOpenAIFast:                      g.ForceOpenAIFast,
 		ForceOpenAIUltrafast:                 g.ForceOpenAIUltrafast,
 		FreeOpenAIFast:                       g.FreeOpenAIFast,

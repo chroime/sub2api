@@ -126,7 +126,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	requestPlatform := openAICompatibleRequestPlatform(c.Request.Context(), apiKey)
 
 	// Grok：拦截下游对已被上游 403 拒绝请求的盲目重放（xAI 对 403 也计费）。
-	finishForbiddenGuard, forbiddenBlocked := beginGrokForbiddenReplayGuard(c, reqLog, apiKey.ID, requestPlatform, body, h.errorResponse)
+	finishForbiddenGuard, forbiddenBlocked := beginGrokForbiddenReplayGuard(c, reqLog, apiKey.ID, requestPlatform, body, h.errorResponse, apiKey.Group)
 	if forbiddenBlocked {
 		return
 	}

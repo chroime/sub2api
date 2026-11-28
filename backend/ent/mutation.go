@@ -22595,6 +22595,7 @@ type GroupMutation struct {
 	model_routing                                *map[string][]int64
 	model_routing_enabled                        *bool
 	input_routing                                *domain.GroupInputRoutingConfig
+	grok_forbidden_replay_config                 **domain.GrokForbiddenReplayConfig
 	mcp_xml_inject                               *bool
 	supported_model_scopes                       *[]string
 	appendsupported_model_scopes                 []string
@@ -25687,6 +25688,55 @@ func (m *GroupMutation) ResetInputRouting() {
 	m.input_routing = nil
 }
 
+// SetGrokForbiddenReplayConfig sets the "grok_forbidden_replay_config" field.
+func (m *GroupMutation) SetGrokForbiddenReplayConfig(dfrc *domain.GrokForbiddenReplayConfig) {
+	m.grok_forbidden_replay_config = &dfrc
+}
+
+// GrokForbiddenReplayConfig returns the value of the "grok_forbidden_replay_config" field in the mutation.
+func (m *GroupMutation) GrokForbiddenReplayConfig() (r *domain.GrokForbiddenReplayConfig, exists bool) {
+	v := m.grok_forbidden_replay_config
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGrokForbiddenReplayConfig returns the old "grok_forbidden_replay_config" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldGrokForbiddenReplayConfig(ctx context.Context) (v *domain.GrokForbiddenReplayConfig, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGrokForbiddenReplayConfig is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGrokForbiddenReplayConfig requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGrokForbiddenReplayConfig: %w", err)
+	}
+	return oldValue.GrokForbiddenReplayConfig, nil
+}
+
+// ClearGrokForbiddenReplayConfig clears the value of the "grok_forbidden_replay_config" field.
+func (m *GroupMutation) ClearGrokForbiddenReplayConfig() {
+	m.grok_forbidden_replay_config = nil
+	m.clearedFields[group.FieldGrokForbiddenReplayConfig] = struct{}{}
+}
+
+// GrokForbiddenReplayConfigCleared returns if the "grok_forbidden_replay_config" field was cleared in this mutation.
+func (m *GroupMutation) GrokForbiddenReplayConfigCleared() bool {
+	_, ok := m.clearedFields[group.FieldGrokForbiddenReplayConfig]
+	return ok
+}
+
+// ResetGrokForbiddenReplayConfig resets all changes to the "grok_forbidden_replay_config" field.
+func (m *GroupMutation) ResetGrokForbiddenReplayConfig() {
+	m.grok_forbidden_replay_config = nil
+	delete(m.clearedFields, group.FieldGrokForbiddenReplayConfig)
+}
+
 // SetMcpXMLInject sets the "mcp_xml_inject" field.
 func (m *GroupMutation) SetMcpXMLInject(b bool) {
 	m.mcp_xml_inject = &b
@@ -26911,7 +26961,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 78)
+	fields := make([]string, 0, 79)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -27082,6 +27132,9 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.input_routing != nil {
 		fields = append(fields, group.FieldInputRouting)
+	}
+	if m.grok_forbidden_replay_config != nil {
+		fields = append(fields, group.FieldGrokForbiddenReplayConfig)
 	}
 	if m.mcp_xml_inject != nil {
 		fields = append(fields, group.FieldMcpXMLInject)
@@ -27268,6 +27321,8 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.ModelRoutingEnabled()
 	case group.FieldInputRouting:
 		return m.InputRouting()
+	case group.FieldGrokForbiddenReplayConfig:
+		return m.GrokForbiddenReplayConfig()
 	case group.FieldMcpXMLInject:
 		return m.McpXMLInject()
 	case group.FieldSupportedModelScopes:
@@ -27433,6 +27488,8 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldModelRoutingEnabled(ctx)
 	case group.FieldInputRouting:
 		return m.OldInputRouting(ctx)
+	case group.FieldGrokForbiddenReplayConfig:
+		return m.OldGrokForbiddenReplayConfig(ctx)
 	case group.FieldMcpXMLInject:
 		return m.OldMcpXMLInject(ctx)
 	case group.FieldSupportedModelScopes:
@@ -27882,6 +27939,13 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetInputRouting(v)
+		return nil
+	case group.FieldGrokForbiddenReplayConfig:
+		v, ok := value.(*domain.GrokForbiddenReplayConfig)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGrokForbiddenReplayConfig(v)
 		return nil
 	case group.FieldMcpXMLInject:
 		v, ok := value.(bool)
@@ -28516,6 +28580,9 @@ func (m *GroupMutation) ClearedFields() []string {
 	if m.FieldCleared(group.FieldModelRouting) {
 		fields = append(fields, group.FieldModelRouting)
 	}
+	if m.FieldCleared(group.FieldGrokForbiddenReplayConfig) {
+		fields = append(fields, group.FieldGrokForbiddenReplayConfig)
+	}
 	return fields
 }
 
@@ -28598,6 +28665,9 @@ func (m *GroupMutation) ClearField(name string) error {
 		return nil
 	case group.FieldModelRouting:
 		m.ClearModelRouting()
+		return nil
+	case group.FieldGrokForbiddenReplayConfig:
+		m.ClearGrokForbiddenReplayConfig()
 		return nil
 	}
 	return fmt.Errorf("unknown Group nullable field %s", name)
@@ -28777,6 +28847,9 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldInputRouting:
 		m.ResetInputRouting()
+		return nil
+	case group.FieldGrokForbiddenReplayConfig:
+		m.ResetGrokForbiddenReplayConfig()
 		return nil
 	case group.FieldMcpXMLInject:
 		m.ResetMcpXMLInject()
