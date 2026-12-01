@@ -19,8 +19,12 @@ var geminiSSECommentClients = []struct {
 	{"python user agent", "google-genai-sdk/1.20.0 gl-python/3.12.4", "", false},
 	{"go api client", "", "google-genai-sdk/1.71.0 gl-go/go1.28", false},
 	{"python api client", "", "google-genai-sdk/1.20.0 gl-python/3.12.4", false},
-	{"rejecting hint wins", "google-genai-sdk/1.9.0 gl-node/22.3.0", "google-genai-sdk/1.71.0 gl-go/go1.28", false},
-	{"javascript SDK", "google-genai-sdk/1.9.0 gl-node/22.3.0", "", true},
+	{"rejecting hint wins", "google-genai-sdk/1.71.0 gl-node/22.3.0", "google-genai-sdk/1.71.0 gl-go/go1.28", false},
+	{"old javascript SDK", "google-genai-sdk/1.9.0 gl-node/22.3.0", "", false},
+	{"javascript SDK before fix", "google-genai-sdk/1.31.0 gl-node/22.3.0", "", false},
+	{"javascript SDK first compatible version", "google-genai-sdk/1.32.0 gl-node/22.3.0", "", true},
+	{"current javascript SDK", "google-genai-sdk/1.71.0 gl-node/22.3.0", "", true},
+	{"Gemini CLI with old SDK", "GeminiCLI/0.70.0", "google-genai-sdk/1.30.0 gl-node/22.3.0", false},
 	{"ordinary client", "curl/8.7.1", "", true},
 }
 

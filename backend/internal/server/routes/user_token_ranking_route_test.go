@@ -15,7 +15,7 @@ func TestUserTokenRankingRouteIsRegisteredUnderAuthenticatedUserRoutes(t *testin
 	router := gin.New()
 	handlers := &handler.Handlers{
 		User:  handler.NewUserHandler(nil, nil, nil, nil, nil, nil),
-		Usage: handler.NewUsageHandler(nil, nil, nil, nil),
+		Usage: handler.NewUsageHandler(nil, nil, nil, nil, nil),
 	}
 	passThroughAuth := servermiddleware.JWTAuthMiddleware(func(c *gin.Context) { c.Next() })
 	passThroughAudit := servermiddleware.AuditLogMiddleware(func(c *gin.Context) { c.Next() })

@@ -21,6 +21,39 @@ func TestIsDomesticPricingModelName_HunyuanAliasesAreBounded(t *testing.T) {
 	}
 }
 
+func TestKimiK31AliasesRetainOfficialCNYCatalog(t *testing.T) {
+	for _, tc := range []struct {
+		model, canonical       string
+		input, output, write1h float64
+	}{
+		{"k3.1-pro", "kimi-k3.1-pro", 13e-6, 68e-6, 26e-6},
+		{"k3.1-pro-highspeed", "kimi-k3.1-pro-highspeed", 26e-6, 136e-6, 52e-6},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			cfg := &config.Config{}
+			cfg.Pricing.FallbackFile = filepath.Join("..", "..", "resources", "model-pricing", "model_prices_and_context_window.json")
+			svc := &PricingService{cfg: cfg}
+			remote, err := json.Marshal(map[string]any{tc.model: map[string]any{
+				"input_cost_per_token": 9e-6, "output_cost_per_token": 19e-6,
+				"litellm_provider": "moonshot", "mode": "chat",
+			}})
+			require.NoError(t, err)
+			data, _, err := svc.buildPricingData(remote)
+			require.NoError(t, err)
+			svc.pricingData = data
+			pricing, err := NewBillingService(cfg, svc).GetModelPricing(tc.model)
+			require.NoError(t, err)
+			require.Equal(t, "CNY", pricing.Currency, "bare Kimi aliases must use the verified domestic price card")
+			require.InDelta(t, tc.input, pricing.InputPricePerToken, 1e-12)
+			require.InDelta(t, tc.output, pricing.OutputPricePerToken, 1e-12)
+			require.InDelta(t, 1.3e-6, pricing.CacheReadPricePerToken, 1e-12)
+			require.InDelta(t, tc.input, pricing.CacheCreation5mPrice, 1e-12)
+			require.InDelta(t, tc.write1h, pricing.CacheCreation1hPrice, 1e-12)
+			require.Equal(t, data[tc.canonical].Currency, data[tc.model].Currency)
+		})
+	}
+}
+
 func TestDomesticCatalog_CNYFallbackWinsRemoteUSDAndPreservesOperatorOverride(t *testing.T) {
 	for _, override := range []string{"", `{"glm-5.3":{"input_cost_per_token":9e-6}}`} {
 		t.Run(override, func(t *testing.T) {

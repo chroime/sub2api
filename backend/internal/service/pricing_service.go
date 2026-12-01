@@ -917,6 +917,7 @@ func normalizeDomesticPricingCatalog(rawData map[string]json.RawMessage) map[str
 func isDomesticPricingModelName(modelName string) bool {
 	lower := strings.ToLower(strings.TrimSpace(modelName))
 	return strings.HasPrefix(lower, "deepseek") || strings.HasPrefix(lower, "kimi") ||
+		lower == "k3.1-pro" || lower == "k3.1-pro-highspeed" ||
 		strings.HasPrefix(lower, "moonshot") || strings.HasPrefix(lower, "glm") ||
 		strings.HasPrefix(lower, "chatglm") || strings.HasPrefix(lower, "minimax") ||
 		strings.HasPrefix(lower, "mimo-") || strings.HasPrefix(lower, "qwen") ||
