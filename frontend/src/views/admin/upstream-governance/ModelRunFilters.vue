@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import type { ModelEffort, ModelReview, ModelRunFilters, ModelTestTemplate } from '@/api/admin/upstream-model-monitoring'
 
-defineProps<{ disabled?: boolean; loading?: boolean; bulkDelete?: boolean; selectionCount?: number; bulkReview?: boolean; reviewCount?: number }>()
+const props = defineProps<{ disabled?: boolean; loading?: boolean; bulkDelete?: boolean; selectionCount?: number; bulkReview?: boolean; reviewCount?: number }>()
 const emit = defineEmits<{ apply: [filters: ModelRunFilters]; deleteSelected: []; reviewSelected: [] }>()
 const { t } = useI18n()
 const mt = (key: string) => t(`governance.modelMonitoring.${key}`)
@@ -17,8 +17,16 @@ const statusOptions = computed(() => options(['queued', 'running', 'succeeded', 
 const templateOptions = computed(() => options(['candy', 'pelican', 'token_audit', 'context', 'probe'], 'template'))
 const effortOptions = computed(() => options(['low', 'medium', 'high', 'default'], ''))
 const reviewOptions = computed(() => options(['pending', 'pass', 'fail'], 'review'))
+let queryTimer: ReturnType<typeof setTimeout> | undefined
+let applied = JSON.stringify({})
 
-function search() {
+function clearQueryTimer() {
+  if (queryTimer !== undefined) clearTimeout(queryTimer)
+  queryTimer = undefined
+}
+function applyFilters(force = false) {
+  clearQueryTimer()
+  if (props.disabled) return
   const start = from.value ? new Date(from.value) : null
   const end = to.value ? new Date(to.value) : null
   if ((start && !Number.isFinite(start.getTime())) || (end && !Number.isFinite(end.getTime())) || (start && end && start >= end)) {
@@ -32,16 +40,27 @@ function search() {
   }
   if (start) filters.created_from = start.toISOString()
   if (end) filters.created_to = end.toISOString()
+  const signature = JSON.stringify(filters)
+  if (!force && signature === applied) return
+  applied = signature
   emit('apply', filters)
 }
 function reset() {
   draft.value = emptyDraft(); from.value = ''; to.value = ''; error.value = ''
-  emit('apply', {})
+  applyFilters(true)
 }
+watch(() => draft.value.q, value => {
+  clearQueryTimer()
+  if (!value.trim()) { applyFilters(); return }
+  if (!props.disabled) queryTimer = setTimeout(() => applyFilters(), 300)
+})
+watch([() => draft.value.status, () => draft.value.template, () => draft.value.effort, () => draft.value.review, from, to], () => applyFilters())
+watch(() => props.disabled, () => applyFilters())
+onUnmounted(clearQueryTimer)
 </script>
 
 <template>
-  <form data-test="model-run-filters" class="min-w-0 space-y-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3 dark:border-dark-600 dark:bg-dark-900/40" :aria-label="mt('runFilters')" @submit.prevent="search">
+  <form data-test="model-run-filters" class="min-w-0 space-y-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3 dark:border-dark-600 dark:bg-dark-900/40" :aria-label="mt('runFilters')" @submit.prevent="applyFilters(true)">
     <fieldset :disabled="disabled" class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <label class="min-w-0 text-xs text-gray-500 dark:text-gray-400 sm:col-span-2">
         {{ mt('keyword') }}
@@ -74,8 +93,7 @@ function reset() {
     </fieldset>
     <div class="flex flex-wrap items-center justify-end gap-2">
       <p v-if="error" role="alert" class="mr-auto text-xs text-red-600 dark:text-red-400">{{ error }}</p>
-      <button type="button" data-test="model-run-reset" class="btn btn-secondary text-xs" :disabled="disabled || loading" @click="reset"><Icon name="refresh" size="sm" aria-hidden="true" />{{ t('common.reset') }}</button>
-      <button type="submit" data-test="model-run-search" class="btn btn-primary text-xs" :disabled="disabled || loading"><Icon name="search" size="sm" aria-hidden="true" />{{ t('common.search') }}</button>
+      <button type="button" data-test="model-run-reset" class="btn btn-secondary text-xs" :disabled="disabled" @click="reset"><Icon name="refresh" size="sm" aria-hidden="true" />{{ t('common.reset') }}</button>
       <button v-if="bulkReview" type="button" data-test="model-runs-bulk-review" class="btn btn-secondary text-xs" :disabled="disabled || loading || !reviewCount" @click="emit('reviewSelected')"><Icon name="check" size="sm" aria-hidden="true" />{{ mt('bulkReviewRuns') }}<span v-if="reviewCount" class="tabular-nums">({{ reviewCount }})</span></button>
       <button v-if="bulkDelete" type="button" data-test="model-runs-bulk-delete" class="btn btn-danger text-xs" :disabled="disabled || loading || !selectionCount" @click="emit('deleteSelected')"><Icon name="trash" size="sm" aria-hidden="true" />{{ mt('bulkDeleteRuns') }}<span v-if="selectionCount" class="tabular-nums">({{ selectionCount }})</span></button>
     </div>

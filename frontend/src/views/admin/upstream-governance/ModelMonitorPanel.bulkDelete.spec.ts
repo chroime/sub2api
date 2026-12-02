@@ -25,10 +25,10 @@ describe('local model run bulk deletion', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('places bulk deletion after search, selects finished rows only, and requires confirmation', async () => {
+  it('keeps bulk actions beside reset, selects finished rows only, and requires confirmation', async () => {
     const wrapper = setup(); await flushPromises()
     const actions = wrapper.get('[data-test=model-run-filters]').findAll('button[data-test]')
-    expect(actions.map(button => button.attributes('data-test'))).toEqual(['model-run-reset', 'model-run-search', 'model-runs-bulk-review', 'model-runs-bulk-delete'])
+    expect(actions.map(button => button.attributes('data-test'))).toEqual(['model-run-reset', 'model-runs-bulk-review', 'model-runs-bulk-delete'])
     expect(wrapper.get('[data-test=model-runs-bulk-delete]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-test=model-run-select-running]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-test=model-run-select-queued]').attributes('disabled')).toBeDefined()
@@ -47,14 +47,15 @@ describe('local model run bulk deletion', () => {
     expect(wrapper.get('[data-test=model-runs-bulk-delete]').attributes('disabled')).toBeDefined()
   })
 
-  it('cancels confirmation without deleting and clears selection when searching', async () => {
+  it('cancels confirmation without deleting and clears selection when filters automatically refresh', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const wrapper = setup(); await flushPromises()
     await select(wrapper, 'candy')
     await wrapper.get('[data-test=model-runs-bulk-delete]').trigger('click')
     await wrapper.get('[data-test=model-runs-bulk-delete-cancel]').trigger('click')
     expect(api.deleteRun).not.toHaveBeenCalled()
     await wrapper.get('[data-test=model-run-query]').setValue('pelican')
-    await wrapper.get('[data-test=model-run-filters]').trigger('submit'); await flushPromises()
+    await vi.advanceTimersByTimeAsync(300); await flushPromises()
     expect(api.runs).toHaveBeenLastCalledWith(99, 1, '', { q: 'pelican' })
     expect((wrapper.get('[data-test=model-run-select-candy]').element as HTMLInputElement).checked).toBe(false)
     expect(wrapper.get('[data-test=model-runs-bulk-delete]').attributes('disabled')).toBeDefined()

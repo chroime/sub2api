@@ -84,7 +84,9 @@ describe('selected model run bulk review', () => {
     await wrapper.get('[data-test=model-runs-bulk-review]').trigger('click')
     await wrapper.get('[data-test=model-runs-bulk-review-cancel]').trigger('click')
     expect(api.review).not.toHaveBeenCalled()
-    await wrapper.get('[data-test=model-run-filters]').trigger('submit'); await flushPromises()
+    wrapper.getComponent('[data-test=model-run-status]').vm.$emit('update:modelValue', 'succeeded')
+    await flushPromises()
+    expect(api.runs).toHaveBeenLastCalledWith(99, 1, '', { status: 'succeeded' })
     expect((wrapper.get('[data-test=model-run-select-one]').element as HTMLInputElement).checked).toBe(false)
   })
 
