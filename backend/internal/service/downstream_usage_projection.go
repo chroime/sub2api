@@ -66,7 +66,7 @@ func projectDownstreamUsageJSON(raw []byte, adjustment TokenUsageAdjustment, eli
 	}
 	// Most streaming frames carry deltas only. Avoid JSON decoding and map
 	// allocation unless the frame can actually contain a usage object.
-	if !bytes.Contains(raw, []byte(`"usage"`)) {
+	if !bytes.Contains(raw, []byte(`"usage"`)) && !bytes.Contains(raw, []byte(`"usageMetadata"`)) {
 		return raw, false
 	}
 
@@ -116,6 +116,9 @@ func projectDownstreamUsageValue(value any, adjustment TokenUsageAdjustment, eli
 		changed := false
 		if usage, ok := typed["usage"].(map[string]any); ok {
 			changed = projectDownstreamUsageMap(usage, adjustment, eligible) || changed
+		}
+		if usage, ok := typed["usageMetadata"].(map[string]any); ok {
+			changed = projectGeminiUsageMetadata(usage, adjustment) || changed
 		}
 		for key, child := range typed {
 			if key == "usage" {

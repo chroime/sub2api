@@ -393,6 +393,7 @@ func RegisterGatewayRoutes(
 	gemini.Use(compositeGeminiTarget)
 	gemini.Use(requireGroupGoogle)
 	gemini.Use(h.Gateway.BalancePrechargeLifecycle())
+	gemini.Use(downstreamUsageProjection)
 	{
 		gemini.GET("/models", h.Gateway.GeminiV1BetaListModels)
 		gemini.GET("/models/:model", h.Gateway.GeminiV1BetaGetModel)
@@ -588,6 +589,7 @@ func RegisterGatewayRoutes(
 	antigravityV1Beta.Use(inputRouting)
 	antigravityV1Beta.Use(requireGroupGoogle)
 	antigravityV1Beta.Use(h.Gateway.BalancePrechargeLifecycle())
+	antigravityV1Beta.Use(downstreamUsageProjection)
 	{
 		antigravityV1Beta.GET("/models", h.Gateway.GeminiV1BetaListModels)
 		antigravityV1Beta.GET("/models/:model", h.Gateway.GeminiV1BetaGetModel)

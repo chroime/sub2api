@@ -47,6 +47,10 @@ func isDownstreamUsageResponsePath(c *gin.Context) bool {
 	if strings.HasSuffix(path, "/messages/count_tokens") || strings.Contains(path, "/responses/input_tokens") {
 		return false
 	}
+	if strings.Contains(path, "/v1beta/models/") &&
+		(strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")) {
+		return true
+	}
 	return strings.HasSuffix(path, "/messages") ||
 		strings.HasSuffix(path, "/chat/completions") ||
 		strings.HasSuffix(path, "/responses") ||

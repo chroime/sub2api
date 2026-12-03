@@ -342,7 +342,7 @@ func TestDownstreamUsageProjectionMiddlewareSkipsTokenCountEndpoints(t *testing.
 	}
 }
 
-func TestDownstreamUsageProjectionMiddlewareLeavesGeminiNativeUsageMetadataUntouched(t *testing.T) {
+func TestDownstreamUsageProjectionMiddlewareRewritesGeminiNativeUsageMetadata(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	body := `{"usageMetadata":{"promptTokenCount":80,"candidatesTokenCount":10,"totalTokenCount":90}}`
 	r := gin.New()
@@ -364,8 +364,8 @@ func TestDownstreamUsageProjectionMiddlewareLeavesGeminiNativeUsageMetadataUntou
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if got := rec.Body.String(); got != body {
-		t.Fatalf("gemini native response = %s, want usageMetadata unchanged", got)
+	if got := rec.Body.String(); got != `{"usageMetadata":{"candidatesTokenCount":20,"promptTokenCount":160,"totalTokenCount":180}}` {
+		t.Fatalf("gemini native response = %s, want projected usageMetadata", got)
 	}
 }
 
@@ -373,11 +373,13 @@ func sseDataPayloads(t *testing.T, body string) []map[string]any {
 	t.Helper()
 	var payloads []map[string]any
 	for _, frame := range strings.Split(body, "\n\n") {
-		frame = strings.TrimSpace(frame)
-		if frame == "" || !strings.HasPrefix(frame, "data:") {
-			continue
+		var data []string
+		for _, line := range strings.Split(frame, "\n") {
+			if strings.HasPrefix(line, "data:") {
+				data = append(data, strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+			}
 		}
-		payload := strings.TrimSpace(strings.TrimPrefix(frame, "data:"))
+		payload := strings.Join(data, "\n")
 		if payload == "" || payload == "[DONE]" {
 			continue
 		}
@@ -394,9 +396,11 @@ func usageObject(payload map[string]any) map[string]any {
 	if usage, ok := payload["usage"].(map[string]any); ok {
 		return usage
 	}
-	if response, ok := payload["response"].(map[string]any); ok {
-		if usage, ok := response["usage"].(map[string]any); ok {
-			return usage
+	for _, key := range []string{"response", "message"} {
+		if nested, ok := payload[key].(map[string]any); ok {
+			if usage, ok := nested["usage"].(map[string]any); ok {
+				return usage
+			}
 		}
 	}
 	return map[string]any{}
@@ -417,5 +421,116 @@ func jsonInt(value any) int {
 		return typed
 	default:
 		return 0
+	}
+}
+
+func TestDownstreamUsageProjectionMiddlewareGeminiStreaming(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, path := range []string{"/v1beta/models/gemini-test:streamGenerateContent", "/antigravity/v1beta/models/gemini-test:streamGenerateContent"} {
+		t.Run(path, func(t *testing.T) {
+			r := gin.New()
+			r.Use(func(c *gin.Context) {
+				c.Request = c.Request.WithContext(service.WithDownstreamUsageAdjustment(c.Request.Context(), service.TokenUsageAdjustment{UnifiedMultiplier: 1.5, MinInputTokens: 100}))
+				c.Next()
+			})
+			r.Use(DownstreamUsageProjection())
+			r.POST(path, func(c *gin.Context) {
+				c.Header("Content-Type", "text/event-stream")
+				_, _ = c.Writer.WriteString(": keepalive\n\ndata: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}\n\n")
+				c.Writer.Flush()
+				_, _ = c.Writer.WriteString("data: {\"usageMetadata\":{\"promptTokenCount\":1001,\"cachedContentTokenCount\":200,\"candidatesTokenCount\":3,\"thoughtsTokenCount\":3,\"totalTokenCount\":1007}}\n")
+				c.Writer.Flush()
+				_, _ = c.Writer.WriteString("\ndata: [DONE]\n\n")
+			})
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path+"?alt=sse", nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status=%d", rec.Code)
+			}
+			payloads := sseDataPayloads(t, rec.Body.String())
+			if len(payloads) != 2 {
+				t.Fatalf("payloads=%v", payloads)
+			}
+			usage, _ := payloads[1]["usageMetadata"].(map[string]any)
+			for key, want := range map[string]int{"promptTokenCount": 1502, "cachedContentTokenCount": 300, "candidatesTokenCount": 4, "thoughtsTokenCount": 5, "totalTokenCount": 1511} {
+				if got := jsonInt(usage[key]); got != want {
+					t.Fatalf("%s=%d, want %d; body=%s", key, got, want, rec.Body.String())
+				}
+			}
+			if !strings.Contains(rec.Body.String(), ": keepalive\n\n") || !strings.HasSuffix(rec.Body.String(), "data: [DONE]\n\n") {
+				t.Fatalf("control frames changed: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestDownstreamUsageProjectionMiddlewareClaudeStreamingBuckets(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name                string
+		multiplier          float64
+		input, read, output int
+	}{
+		{"current one", 1, 501, 101, 9},
+		{"unified with rounding", 1.5, 752, 152, 14},
+		{"below noncache threshold", 1.5, 499, 10000, 9},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			rawInput, rawCache := 501, 101
+			if tt.name == "below noncache threshold" {
+				rawInput, rawCache = 499, 10000
+			}
+			start, _ := json.Marshal(map[string]any{"type": "message_start", "message": map[string]any{"usage": map[string]any{"input_tokens": rawInput, "output_tokens": 0, "cache_read_input_tokens": rawCache, "cache_creation_input_tokens": 3, "cache_creation": map[string]int{"ephemeral_5m_input_tokens": 1, "ephemeral_1h_input_tokens": 2}}}})
+			r := gin.New()
+			r.Use(func(c *gin.Context) {
+				c.Request = c.Request.WithContext(service.WithDownstreamUsageAdjustment(c.Request.Context(), service.TokenUsageAdjustment{UnifiedMultiplier: tt.multiplier, MinInputTokens: 500}))
+				c.Next()
+			})
+			r.Use(DownstreamUsageProjection())
+			r.POST("/v1/messages", func(c *gin.Context) {
+				c.Header("Content-Type", "text/event-stream")
+				_, _ = c.Writer.WriteString("event: message_start\ndata: " + string(start) + "\n\n")
+				c.Writer.Flush()
+				_, _ = c.Writer.WriteString("event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":9}}\n\n")
+				c.Writer.Flush()
+			})
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", nil))
+			payloads := sseDataPayloads(t, rec.Body.String())
+			if len(payloads) != 2 {
+				t.Fatalf("payloads=%v", payloads)
+			}
+			usage := usageObject(payloads[0])
+			if jsonInt(usage["input_tokens"]) != tt.input || jsonInt(usage["cache_read_input_tokens"]) != tt.read || jsonInt(usageField(payloads[1], "output_tokens")) != tt.output {
+				t.Fatalf("wrong Claude counters: %s", rec.Body.String())
+			}
+			write, five, hour := 3, 1, 2
+			if tt.name == "unified with rounding" {
+				write, five, hour = 5, 2, 3
+			}
+			creation, _ := usage["cache_creation"].(map[string]any)
+			if jsonInt(usage["cache_creation_input_tokens"]) != write || jsonInt(creation["ephemeral_5m_input_tokens"]) != five || jsonInt(creation["ephemeral_1h_input_tokens"]) != hour {
+				t.Fatalf("wrong Claude cache-write buckets: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestDownstreamUsageProjectionMiddlewareGeminiCountTokensUntouched(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	path := "/v1beta/models/gemini-test:countTokens"
+	body := `{"totalTokens":100,"usageMetadata":{"promptTokenCount":100}}`
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Request = c.Request.WithContext(service.WithDownstreamUsageAdjustment(c.Request.Context(), service.TokenUsageAdjustment{UnifiedMultiplier: 2}))
+		c.Next()
+	})
+	r.Use(DownstreamUsageProjection())
+	r.POST(path, func(c *gin.Context) { c.Data(http.StatusOK, "application/json", []byte(body)) })
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+	if rec.Body.String() != body {
+		t.Fatalf("countTokens response changed: %s", rec.Body.String())
 	}
 }
