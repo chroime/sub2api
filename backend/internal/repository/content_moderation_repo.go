@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -61,22 +62,38 @@ INSERT INTO content_moderation_logs (
     request_id, user_id, user_email, api_key_id, api_key_name, group_id, group_name,
     endpoint, provider, model, mode, action, flagged, highest_category, highest_score,
     category_scores, threshold_snapshot, input_excerpt, upstream_latency_ms, error,
-    violation_count, auto_banned, email_sent, queue_delay_ms, matched_keyword, engine_meta
+    violation_count, auto_banned, email_sent, queue_delay_ms, matched_keyword, engine_meta, input_content
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12, $13, $14, $15,
     $16::jsonb, $17::jsonb, $18, $19, $20,
-    $21, $22, $23, $24, $25, $26::jsonb
+    $21, $22, $23, $24, $25, $26::jsonb, $27
 ) RETURNING id, created_at`,
 		log.RequestID, userID, log.UserEmail, apiKeyID, log.APIKeyName, groupID, log.GroupName,
 		log.Endpoint, log.Provider, log.Model, log.Mode, log.Action, log.Flagged, log.HighestCategory, log.HighestScore,
 		string(categoryScores), string(thresholdSnapshot), log.InputExcerpt, latency, log.Error,
-		log.ViolationCount, log.AutoBanned, log.EmailSent, nullableIntPtr(log.QueueDelayMS), log.MatchedKeyword, engineMeta,
+		log.ViolationCount, log.AutoBanned, log.EmailSent, nullableIntPtr(log.QueueDelayMS), log.MatchedKeyword, engineMeta, log.InputContent,
 	).Scan(&log.ID, &log.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert content moderation log: %w", err)
 	}
 	return nil
+}
+
+func (r *contentModerationRepository) GetLogInput(ctx context.Context, id int64) (*service.ContentModerationLogInput, error) {
+	var item service.ContentModerationLogInput
+	var content sql.NullString
+	err := r.db.QueryRowContext(ctx, `SELECT id, input_content FROM content_moderation_logs WHERE id = $1`, id).Scan(&item.ID, &content)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, service.ErrContentModerationLogNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get content moderation log input: %w", err)
+	}
+	if content.Valid {
+		item.InputContent = &content.String
+	}
+	return &item, nil
 }
 
 func (r *contentModerationRepository) ListLogs(ctx context.Context, filter service.ContentModerationLogFilter) ([]service.ContentModerationLog, *pagination.PaginationResult, error) {

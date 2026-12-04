@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 
 import RiskControlView from '../RiskControlView.vue'
-import type { ContentModerationAPIKeyStatus, ContentModerationConfig, ContentModerationLog, UpdateContentModerationConfig } from '@/api/admin/riskControl'
+import type { ContentModerationAPIKeyStatus, ContentModerationConfig, ContentModerationLog, ContentModerationLogInput, UpdateContentModerationConfig } from '@/api/admin/riskControl'
 
 const {
   getConfig,
@@ -12,6 +12,7 @@ const {
   searchAccounts,
   getStatus,
   listLogs,
+  getLogInput,
   getGroups,
   getProxies,
   testAPIKeys,
@@ -23,6 +24,7 @@ const {
   searchAccounts: vi.fn(),
   getStatus: vi.fn(),
   listLogs: vi.fn(),
+  getLogInput: vi.fn(),
   getGroups: vi.fn(),
   getProxies: vi.fn(),
   testAPIKeys: vi.fn(),
@@ -38,6 +40,7 @@ vi.mock('@/api/admin', () => ({
       searchAccounts,
       getStatus,
       listLogs,
+      getLogInput,
       testAPIKeys,
       deleteFlaggedHash: vi.fn(),
       clearFlaggedHashes: vi.fn(),
@@ -197,6 +200,45 @@ function findButtonByText(wrapper: VueWrapper, text: string): DOMWrapper<HTMLBut
   return button
 }
 
+function deferredInput() {
+  let resolve!: (value: ContentModerationLogInput) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<ContentModerationLogInput>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
+
+function inputLog(overrides: Partial<ContentModerationLog> = {}): ContentModerationLog {
+  return {
+    id: 41, request_id: 'req-full-input', user_id: 100, user_email: 'reader@example.com',
+    api_key_id: 9, api_key_name: 'key', group_id: 7, group_name: 'audit-group',
+    endpoint: '/v1/chat/completions', provider: 'openai', model: 'gpt-5.5', mode: 'pre_block',
+    action: 'blocked', flagged: true, highest_category: 'violence', highest_score: 0.99,
+    matched_keyword: 'matched-token', category_scores: { violence: 0.99 }, threshold_snapshot: { violence: 0.95 },
+    input_excerpt: 'Summary for request 41', upstream_latency_ms: 25, error: '', violation_count: 1,
+    auto_banned: false, email_sent: false, user_status: 'active', queue_delay_ms: 2,
+    created_at: '2026-12-04T00:00:00Z',
+    engine_meta: { engine: 'typesafe', model: 'jev-latest', rules_version: 'rules-2026', skipped_images: 2 },
+    ...overrides,
+  }
+}
+
+async function mountInputLogs(rows: ContentModerationLog[] = [inputLog()]) {
+  listLogs.mockResolvedValue({ items: rows, total: rows.length, page: 1, page_size: 20, pages: 1 })
+  const wrapper = mount(RiskControlView, {
+    global: {
+      stubs: {
+        AppLayout: AppLayoutStub, BaseDialog: BaseDialogStub, Icon: true, Select: true,
+        Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true,
+      },
+    },
+  })
+  await flushPromises()
+  return wrapper
+}
+
 describe('admin RiskControlView', () => {
   beforeEach(() => {
     getConfig.mockReset()
@@ -204,6 +246,7 @@ describe('admin RiskControlView', () => {
     searchAccounts.mockReset()
     getStatus.mockReset()
     listLogs.mockReset()
+    getLogInput.mockReset()
     getGroups.mockReset()
     showError.mockReset()
     showSuccess.mockReset()
@@ -212,6 +255,7 @@ describe('admin RiskControlView', () => {
     getConfig.mockResolvedValue(baseConfig())
     getStatus.mockResolvedValue(runtimeStatus())
     listLogs.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 1 })
+    getLogInput.mockResolvedValue({ id: 41, input_content: null })
     getGroups.mockResolvedValue([])
     getProxies.mockResolvedValue([])
     updateConfig.mockImplementation(async (payload: UpdateContentModerationConfig) => ({
@@ -224,6 +268,219 @@ describe('admin RiskControlView', () => {
       api_key_masks: [],
       api_key_statuses: [],
     }))
+  })
+
+  describe('full request input detail', () => {
+    it('loads only on open and preserves the entire backend-formatted request including long tails, system, history and tools', async () => {
+      const pending = deferredInput()
+      getLogInput.mockReturnValue(pending.promise)
+      const request = {
+        model: 'gpt-5.5',
+        messages: [
+          { role: 'system', content: 'SYSTEM_INSTRUCTION' },
+          { role: 'user', content: 'HISTORY_FIRST_TURN' },
+          { role: 'assistant', tool_calls: [{ id: 'call-1', type: 'function', function: { name: 'lookup', arguments: '{"query":"HISTORIC_TOOL_ARGUMENT"}' } }] },
+          { role: 'tool', tool_call_id: 'call-1', content: 'HISTORIC_TOOL_RESULT' },
+          { role: 'user', content: `${'长'.repeat(14000)}REQUEST_TAIL_BEYOND_EXCERPT` },
+        ],
+        tools: [{ type: 'function', function: { name: 'lookup', description: 'TOOL_DEFINITION', parameters: { type: 'object', properties: { query: { type: 'string' } } } } }],
+      }
+      const input = JSON.stringify(request, null, 2)
+      const wrapper = await mountInputLogs()
+      expect(getLogInput).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('Summary for request 41')
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+
+      expect(getLogInput).toHaveBeenCalledTimes(1)
+      expect(getLogInput).toHaveBeenCalledWith(41)
+      expect(wrapper.get('[data-test="input-detail-loading"]').text()).toContain('admin.riskControl.inputDetailLoading')
+      expect(wrapper.find('pre').exists()).toBe(false)
+      const dialog = wrapper.findAllComponents(BaseDialogStub).find((item) => item.props('show'))!
+      expect(dialog.text()).toContain('reader@example.com')
+      expect(dialog.text()).toContain('/v1/chat/completions')
+      expect(dialog.text()).toContain('audit-group')
+      expect(dialog.text()).toContain('matched-token')
+      expect(dialog.text()).toContain('violence')
+      expect(dialog.get('[data-test="audit-engine-meta"]').text()).toContain('TypeSafe AI · jev-latest · rules-2026')
+
+      pending.resolve({ id: 41, input_content: input })
+      await flushPromises()
+      expect(wrapper.find('[data-test="input-detail-loading"]').exists()).toBe(false)
+      expect(wrapper.get('pre').element.textContent).toBe(input)
+      expect(wrapper.find('[data-test="input-detail-legacy"]').exists()).toBe(false)
+      expect(findButtonByText(wrapper, 'Summary for request 41').text()).not.toContain('REQUEST_TAIL_BEYOND_EXCERPT')
+      wrapper.unmount()
+    })
+
+    it.each([
+      ['backend-formatted', '{\n  "id": 9007199254740993,\n  "precise_decimal": 0.123456789012345678901234567890,\n  "exponent": 1e+040\n}'],
+      ['compact', '{"id":9007199254740993,"precise_decimal":0.123456789012345678901234567890,"exponent":1e+040}'],
+    ])('preserves numeric lexemes and supplied whitespace verbatim in a %s snapshot', async (_format, input) => {
+      getLogInput.mockResolvedValue({ id: 41, input_content: input })
+      const wrapper = await mountInputLogs()
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe(input)
+      wrapper.unmount()
+    })
+
+    it('preserves non-JSON whitespace and displays markup as plain text', async () => {
+      const input = '  literal input\n<script>window.requestInputExecuted = true</script>\n<img src=x onerror="alert(1)">\n  '
+      getLogInput.mockResolvedValue({ id: 41, input_content: input })
+      const wrapper = await mountInputLogs()
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe(input)
+      expect(wrapper.get('pre').find('script, img').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it.each(['null', 'false', '0', '""'])('renders valid JSON %s as available content', async (input) => {
+      getLogInput.mockResolvedValue({ id: 41, input_content: input })
+      const wrapper = await mountInputLogs()
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe(input)
+      expect(wrapper.find('[data-test="input-detail-legacy"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('labels legacy null content as a historic summary and falls back to the excerpt', async () => {
+      const wrapper = await mountInputLogs()
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-test="input-detail-legacy"]').text()).toBe('admin.riskControl.inputDetailLegacy')
+      expect(wrapper.get('pre').element.textContent).toBe('Summary for request 41')
+      wrapper.unmount()
+    })
+
+    it('preserves an empty recorded body without substituting the excerpt or upstream error', async () => {
+      getLogInput.mockResolvedValue({ id: 41, input_content: '' })
+      const wrapper = await mountInputLogs([inputLog({ error: 'UPSTREAM_ERROR_IS_NOT_INPUT' })])
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe('')
+      expect(wrapper.find('[data-test="input-detail-legacy"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('shows a clear failure and retries the selected request without treating failure as legacy data', async () => {
+      const retry = deferredInput()
+      getLogInput.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(retry.promise)
+      const wrapper = await mountInputLogs()
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[role="alert"]').text()).toContain('admin.riskControl.inputDetailFailed')
+      expect(wrapper.find('[data-test="input-detail-legacy"]').exists()).toBe(false)
+      expect(wrapper.find('pre').exists()).toBe(false)
+
+      await findButtonByText(wrapper, 'admin.riskControl.inputDetailRetry').trigger('click')
+      expect(getLogInput).toHaveBeenNthCalledWith(2, 41)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.get('[data-test="input-detail-loading"]').exists()).toBe(true)
+      retry.resolve({ id: 41, input_content: 'COMPLETE_RETRIED_INPUT' })
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe('COMPLETE_RETRIED_INPUT')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it.each(['success', 'failure'] as const)('ignores an old %s while a newly selected row is loading', async (outcome) => {
+      const first = deferredInput()
+      const second = deferredInput()
+      getLogInput.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      const wrapper = await mountInputLogs([inputLog(), inputLog({ id: 42, input_excerpt: 'Summary for request 42' })])
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await findButtonByText(wrapper, 'Summary for request 42').trigger('click')
+      expect(getLogInput).toHaveBeenNthCalledWith(2, 42)
+
+      if (outcome === 'success') first.resolve({ id: 41, input_content: 'STALE_FIRST_INPUT' })
+      else first.reject(new Error('stale request failure'))
+      await flushPromises()
+      expect(wrapper.get('[data-test="input-detail-loading"]').exists()).toBe(true)
+      expect(wrapper.find('pre').exists()).toBe(false)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+      second.resolve({ id: 42, input_content: 'CURRENT_SECOND_INPUT' })
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe('CURRENT_SECOND_INPUT')
+      wrapper.unmount()
+    })
+
+    it.each(['success', 'failure'] as const)('ignores an old %s after the new row has finished loading', async (outcome) => {
+      const first = deferredInput()
+      getLogInput.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ id: 42, input_content: 'CURRENT_SECOND_INPUT' })
+      const wrapper = await mountInputLogs([inputLog(), inputLog({ id: 42, input_excerpt: 'Summary for request 42' })])
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await findButtonByText(wrapper, 'Summary for request 42').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe('CURRENT_SECOND_INPUT')
+
+      if (outcome === 'success') first.resolve({ id: 41, input_content: 'STALE_FIRST_INPUT' })
+      else first.reject(new Error('stale request failure'))
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe('CURRENT_SECOND_INPUT')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it.each(['success', 'failure'] as const)('ignores a pending %s after the dialog closes', async (outcome) => {
+      const pending = deferredInput()
+      getLogInput.mockReturnValue(pending.promise)
+      const wrapper = await mountInputLogs()
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      expect(getLogInput).toHaveBeenCalledWith(41)
+      const dialog = wrapper.findAllComponents(BaseDialogStub).find((item) => item.props('show'))!
+      dialog.vm.$emit('close')
+      await flushPromises()
+
+      if (outcome === 'success') pending.resolve({ id: 41, input_content: 'CLOSED_DIALOG_INPUT' })
+      else pending.reject(new Error('closed request failure'))
+      await flushPromises()
+      expect(wrapper.findAllComponents(BaseDialogStub).every((item) => !item.props('show'))).toBe(true)
+      expect(wrapper.find('pre').exists()).toBe(false)
+      expect(showError).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
+    it.each(['success', 'failure'] as const)('ignores a pending %s from an earlier opening of the same row', async (outcome) => {
+      const first = deferredInput()
+      const reopened = deferredInput()
+      getLogInput.mockReturnValueOnce(first.promise).mockReturnValueOnce(reopened.promise)
+      const wrapper = await mountInputLogs()
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await findButtonByText(wrapper, 'common.close').trigger('click')
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      expect(getLogInput).toHaveBeenNthCalledWith(2, 41)
+
+      if (outcome === 'success') first.resolve({ id: 41, input_content: 'STALE_OPENING_INPUT' })
+      else first.reject(new Error('stale opening failure'))
+      await flushPromises()
+      expect(wrapper.get('[data-test="input-detail-loading"]').exists()).toBe(true)
+      expect(wrapper.find('pre').exists()).toBe(false)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+      reopened.resolve({ id: 41, input_content: 'REOPENED_INPUT' })
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe('REOPENED_INPUT')
+      wrapper.unmount()
+    })
+
+    it('clears previously loaded content when a different row opens', async () => {
+      const second = deferredInput()
+      getLogInput.mockResolvedValueOnce({ id: 41, input_content: 'FIRST_LOADED_INPUT' }).mockReturnValueOnce(second.promise)
+      const wrapper = await mountInputLogs([inputLog(), inputLog({ id: 42, input_excerpt: 'Summary for request 42' })])
+      await findButtonByText(wrapper, 'Summary for request 41').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe('FIRST_LOADED_INPUT')
+      await findButtonByText(wrapper, 'Summary for request 42').trigger('click')
+      expect(wrapper.find('pre').exists()).toBe(false)
+      expect(wrapper.get('[data-test="input-detail-loading"]').exists()).toBe(true)
+      second.resolve({ id: 42, input_content: null })
+      await flushPromises()
+      expect(wrapper.get('pre').element.textContent).toBe('Summary for request 42')
+      wrapper.unmount()
+    })
   })
 
   it.each(['openai', 'typesafe'] as const)('shows the selected draft engine keys while %s remains active', async (activeEngine) => {

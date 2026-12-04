@@ -1166,7 +1166,19 @@
                 {{ inputDetailRow.group_name }}
               </span>
             </div>
-            <pre class="mt-4 max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-gray-950 p-4 text-sm leading-6 text-gray-100 shadow-inner dark:bg-black/50">{{ inputDetailText }}</pre>
+            <p v-if="inputDetailLoading" role="status" data-test="input-detail-loading" class="mt-4 text-sm text-gray-500 dark:text-gray-400">
+              {{ t('admin.riskControl.inputDetailLoading') }}
+            </p>
+            <div v-else-if="inputDetailError" role="alert" class="mt-4 space-y-3">
+              <p class="text-sm text-red-600 dark:text-red-400">{{ inputDetailError }}</p>
+              <button type="button" class="btn btn-secondary" @click="loadInputDetail">{{ t('admin.riskControl.inputDetailRetry') }}</button>
+            </div>
+            <template v-else>
+              <p v-if="inputDetailContent === null" data-test="input-detail-legacy" class="mt-4 text-sm text-amber-700 dark:text-amber-300">
+                {{ t('admin.riskControl.inputDetailLegacy') }}
+              </p>
+              <pre class="mt-4 max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-gray-950 p-4 text-sm leading-6 text-gray-100 shadow-inner dark:bg-black/50">{{ inputDetailText }}</pre>
+            </template>
           </div>
         </div>
 
@@ -1287,6 +1299,10 @@ const moderationTestPrompt = ref('')
 const moderationTestImages = ref<string[]>([])
 const moderationTestResult = ref<ContentModerationTestAuditResult | null>(null)
 const inputDetailRow = ref<ContentModerationLog | null>(null)
+const inputDetailContent = ref<string | null>(null)
+const inputDetailLoading = ref(false)
+const inputDetailError = ref('')
+let inputDetailRequestID = 0
 const savedEngine = ref<ModerationEngine>('openai')
 const engineOptions: SelectOption[] = [{ value: 'openai', label: 'OpenAI' }, { value: 'typesafe', label: 'TypeSafe AI' }]
 const engineLabel = (engine: ModerationEngine) => engine === 'typesafe' ? 'TypeSafe AI' : 'OpenAI'
@@ -1718,7 +1734,8 @@ const riskThresholdRows = computed<RiskThresholdRow[]>(() => (
 
 const inputDetailText = computed(() => {
   if (!inputDetailRow.value) return '-'
-  return inputDetailRow.value.input_excerpt || inputDetailRow.value.error || '-'
+  if (inputDetailContent.value === null) return inputDetailRow.value.input_excerpt || '-'
+  return inputDetailContent.value
 })
 
 const queueUsagePercent = computed(() => `${Math.min(100, Math.max(0, status.value?.queue_usage_percent ?? 0)).toFixed(1)}%`)
@@ -2032,10 +2049,34 @@ function inputSummaryText(row: ContentModerationLog): string {
 
 function openInputDetail(row: ContentModerationLog) {
   inputDetailRow.value = row
+  void loadInputDetail()
+}
+
+async function loadInputDetail() {
+  const row = inputDetailRow.value
+  if (!row) return
+  const requestID = ++inputDetailRequestID
+  inputDetailContent.value = null
+  inputDetailError.value = ''
+  inputDetailLoading.value = true
+  try {
+    const result = await adminAPI.riskControl.getLogInput(row.id)
+    if (requestID !== inputDetailRequestID) return
+    inputDetailContent.value = result.input_content
+  } catch (err: unknown) {
+    if (requestID !== inputDetailRequestID) return
+    inputDetailError.value = extractApiErrorMessage(err, t('admin.riskControl.inputDetailFailed'))
+  } finally {
+    if (requestID === inputDetailRequestID) inputDetailLoading.value = false
+  }
 }
 
 function closeInputDetail() {
+  inputDetailRequestID++
   inputDetailRow.value = null
+  inputDetailContent.value = null
+  inputDetailLoading.value = false
+  inputDetailError.value = ''
 }
 
 async function unbanUser(row: ContentModerationLog) {
@@ -2520,6 +2561,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  closeInputDetail()
   if (statusTimer !== null) {
     window.clearInterval(statusTimer)
     statusTimer = null

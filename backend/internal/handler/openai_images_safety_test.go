@@ -39,6 +39,11 @@ func (u *openAIImagesStaticHTTPUpstream) Do(_ *http.Request, _ string, _ int64, 
 
 func runOpenAIImagesWithUpstream(t *testing.T, status int, upstreamBody string) (*httptest.ResponseRecorder, *contentModerationHandlerTestRepo) {
 	t.Helper()
+	return runOpenAIImagesWithRequest(t, status, upstreamBody, "/v1/images/generations", "application/json", []byte(`{"model":"gpt-image-1","prompt":"draw a forbidden thing","size":"1024x1024"}`))
+}
+
+func runOpenAIImagesWithRequest(t *testing.T, status int, upstreamBody, endpoint, contentType string, body []byte) (*httptest.ResponseRecorder, *contentModerationHandlerTestRepo) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	groupID := int64(8992)
 	accountRepo := openAIImagesFailoverAccountRepo{accounts: []service.Account{{
@@ -75,10 +80,9 @@ func runOpenAIImagesWithUpstream(t *testing.T, status int, upstreamBody string) 
 		repo, nil, nil, nil, nil, nil, nil,
 	)
 
-	body := []byte(`{"model":"gpt-image-1","prompt":"draw a forbidden thing","size":"1024x1024"}`)
 	ctx := context.WithValue(context.Background(), ctxkey.RequestID, "gateway-req-8992")
-	req := httptest.NewRequest(http.MethodPost, "/v1/images/generations", bytes.NewReader(body)).WithContext(ctx)
-	req.Header.Set("Content-Type", "application/json")
+	req := httptest.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body)).WithContext(ctx)
+	req.Header.Set("Content-Type", contentType)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = req

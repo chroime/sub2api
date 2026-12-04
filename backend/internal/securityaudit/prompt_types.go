@@ -67,26 +67,28 @@ const (
 )
 
 type Request struct {
-	RequestID  string
-	AccountID  int64
-	SkipLegacy bool
-	UserID     int64
-	Username   string
-	UserEmail  string
-	APIKeyID   int64
-	APIKeyName string
-	GroupID    *int64
-	GroupName  string
-	Provider   string
-	Endpoint   string
-	Protocol   string
-	Model      string
-	Body       []byte
-	Stage      string
+	RequestID   string
+	AccountID   int64
+	SkipLegacy  bool
+	UserID      int64
+	Username    string
+	UserEmail   string
+	APIKeyID    int64
+	APIKeyName  string
+	GroupID     *int64
+	GroupName   string
+	Provider    string
+	Endpoint    string
+	Protocol    string
+	Model       string
+	Body        []byte
+	RequestBody []byte // Complete request when Body is reduced for legacy moderation.
+	Stage       string
 }
 
 func (r Request) Clone() Request {
 	r.Body = append([]byte(nil), r.Body...)
+	r.RequestBody = append([]byte(nil), r.RequestBody...)
 	if r.GroupID != nil {
 		id := *r.GroupID
 		r.GroupID = &id

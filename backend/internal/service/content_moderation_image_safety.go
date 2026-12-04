@@ -93,6 +93,7 @@ type ImageSafetyRecordInput struct {
 	Provider          string
 	Model             string
 	Prompt            string
+	RequestBody       []byte
 	UpstreamStatus    int
 	UpstreamType      string
 	UpstreamCode      string
@@ -151,6 +152,7 @@ func (s *ContentModerationService) RecordImageSafetyEvent(ctx context.Context, i
 		HighestCategory: ContentModerationActionImageSafety,
 		HighestScore:    1.0,
 		InputExcerpt:    trimRunes(redactContentModerationSecrets(strings.TrimSpace(in.Prompt)), maxModerationExcerptRunes),
+		InputContent:    contentModerationRequestSnapshot(in.RequestBody),
 		Error:           trimRunes(redactContentModerationSecrets(formatImageSafetyUpstreamDetail(in)), maxModerationExcerptRunes*4),
 		CreatedAt:       time.Now(),
 	}

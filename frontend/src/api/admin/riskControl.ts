@@ -234,6 +234,11 @@ export interface ContentModerationLog {
   created_at: string
 }
 
+export interface ContentModerationLogInput {
+  id: number
+  input_content: string | null
+}
+
 export type UpdateModerationEngineConfig = Pick<UpdateContentModerationConfig,
   'base_url' | 'model' | 'proxy_id' | 'api_keys' | 'api_keys_mode' | 'delete_api_key_hashes' |
   'clear_api_key' | 'timeout_ms' | 'retry_count' | 'thresholds'>
@@ -321,6 +326,11 @@ export async function listLogs(
   return data
 }
 
+export async function getLogInput(id: number): Promise<ContentModerationLogInput> {
+  const { data } = await apiClient.get<ContentModerationLogInput>(`/admin/risk-control/logs/${id}/input`)
+  return data
+}
+
 export async function unbanUser(userID: number): Promise<ContentModerationUnbanUserResponse> {
   const { data } = await apiClient.post<ContentModerationUnbanUserResponse>(
     `/admin/risk-control/users/${userID}/unban`
@@ -347,6 +357,7 @@ export const riskControlAPI = {
   getStatus,
   testAPIKeys,
   listLogs,
+  getLogInput,
   unbanUser,
   deleteFlaggedHash,
   clearFlaggedHashes,

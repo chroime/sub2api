@@ -94,6 +94,15 @@ func (r *contentModerationTestRepo) ListLogs(ctx context.Context, filter Content
 	return nil, nil, nil
 }
 
+func (r *contentModerationTestRepo) GetLogInput(_ context.Context, id int64) (*ContentModerationLogInput, error) {
+	for _, log := range r.snapshotLogs() {
+		if log.ID == id {
+			return &ContentModerationLogInput{ID: log.ID, InputContent: log.InputContent}, nil
+		}
+	}
+	return nil, ErrContentModerationLogNotFound
+}
+
 func (r *contentModerationTestRepo) CountFlaggedByUserSince(ctx context.Context, userID int64, since time.Time, excludeCyberPolicy bool) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

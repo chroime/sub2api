@@ -4704,6 +4704,15 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 	}
 	// Claim the hold before detaching; the handler may finish while cyber usage
 	// is still being recorded. Keep this request's billing identity with it.
+	var requestBody []byte
+	releaseBody := func() {}
+	if cmSvc != nil {
+		var err error
+		requestBody, releaseBody, err = service.CloneContentModerationRequestBody(requestCtx, cyberBlockBody)
+		if err != nil {
+			logger.L().Warn("content_moderation.cyber_body_budget_exhausted", zap.String("request_id", requestID), zap.Error(err))
+		}
+	}
 	cyberTask, _ := wrapUsageRecordTaskContext(requestCtx, func(ctx context.Context) {
 		if cmSvc != nil {
 			cmSvc.RecordCyberPolicyEvent(ctx, service.CyberPolicyRecordInput{
@@ -4717,6 +4726,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 				GroupName:       groupName,
 				Endpoint:        inboundEndpoint,
 				Model:           model,
+				RequestBody:     requestBody,
 				UpstreamMessage: mark.Message,
 				UpstreamBody:    mark.Body,
 				UpstreamStatus:  mark.UpstreamStatus,
@@ -4750,6 +4760,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 		}
 	})
 	go func() {
+		defer releaseBody()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		defer func() {

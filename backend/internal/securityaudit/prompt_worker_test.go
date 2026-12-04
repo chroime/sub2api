@@ -587,11 +587,13 @@ func TestPromptAuditSyntheticAsyncBaseline(t *testing.T) {
 
 func TestRequestCloneOwnsMutableInputs(t *testing.T) {
 	groupID := int64(7)
-	req := Request{Body: []byte("original"), GroupID: &groupID}
+	req := Request{Body: []byte("original"), RequestBody: []byte("complete original"), GroupID: &groupID}
 	clone := req.Clone()
 	clone.Body[0] = 'X'
+	clone.RequestBody[0] = 'Y'
 	*clone.GroupID = 8
 	require.Equal(t, []byte("original"), req.Body)
+	require.Equal(t, []byte("complete original"), req.RequestBody)
 	require.Equal(t, int64(7), *req.GroupID)
 	require.False(t, reflect.ValueOf(req.Body).Pointer() == reflect.ValueOf(clone.Body).Pointer())
 }

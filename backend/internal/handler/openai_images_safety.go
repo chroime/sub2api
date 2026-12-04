@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -32,6 +33,7 @@ func (h *OpenAIGatewayHandler) recordOpenAIImagesSafetyRefusal(c *gin.Context, a
 		Endpoint:          GetInboundEndpoint(c),
 		Model:             model,
 		Prompt:            prompt,
+		RequestBody:       contentModerationRequestBody(c),
 		UpstreamStatus:    upErr.StatusCode,
 		UpstreamType:      upErr.ErrorType,
 		UpstreamCode:      upErr.Code,
@@ -53,7 +55,19 @@ func (h *OpenAIGatewayHandler) recordOpenAIImagesSafetyRefusal(c *gin.Context, a
 	if account != nil {
 		in.Provider = account.Platform
 	}
+	requestCtx := context.Background()
+	if c.Request != nil {
+		requestCtx = c.Request.Context()
+	}
+	ownedBody, releaseBody, err := service.CloneContentModerationRequestBody(requestCtx, in.RequestBody)
+	if err != nil {
+		// Keep the upstream refusal event even when its full payload cannot be
+		// retained; never retain the borrowed request as an unbudgeted fallback.
+		slog.Warn("content_moderation.image_safety_body_budget_exhausted", "request_id", requestID, "error", err)
+	}
+	in.RequestBody = ownedBody
 	go func() {
+		defer releaseBody()
 		ctx, cancel := context.WithTimeout(context.Background(), imageSafetyRecordTimeout)
 		defer cancel()
 		cmSvc.RecordImageSafetyEvent(ctx, in)

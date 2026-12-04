@@ -12,6 +12,21 @@ import (
 	"go.uber.org/zap"
 )
 
+// Images moderation uses a reduced payload; retain the complete wire body
+// separately for evidence without changing what the moderation engine sees.
+const contentModerationRequestBodyContextKey = "sub2api.content_moderation.request_body"
+
+func contentModerationRequestBody(c *gin.Context) []byte {
+	if c == nil {
+		return nil
+	}
+	value, _ := c.Get(contentModerationRequestBodyContextKey)
+	body, _ := value.([]byte)
+	// Synchronous checks borrow the immutable wire body. Queues and background
+	// evidence records take a budgeted copy at their ownership boundary.
+	return body
+}
+
 func contentModerationStatus(decision *service.ContentModerationDecision) int {
 	if decision == nil || decision.StatusCode < 400 || decision.StatusCode > 599 {
 		return http.StatusForbidden
@@ -87,13 +102,14 @@ func runContentModerationWithInput(ctx context.Context, reqLog *zap.Logger, svc 
 
 func buildContentModerationInput(c *gin.Context, apiKey *service.APIKey, subject middleware2.AuthSubject, protocol string, model string, body []byte) service.ContentModerationCheckInput {
 	input := service.ContentModerationCheckInput{
-		RequestID: contentModerationRequestID(c.Request.Context()),
-		UserID:    subject.UserID,
-		Endpoint:  GetInboundEndpoint(c),
-		Provider:  contentModerationProvider(apiKey),
-		Model:     clientRequestedModel(c, model),
-		Protocol:  protocol,
-		Body:      body,
+		RequestID:   contentModerationRequestID(c.Request.Context()),
+		UserID:      subject.UserID,
+		Endpoint:    GetInboundEndpoint(c),
+		Provider:    contentModerationProvider(apiKey),
+		Model:       clientRequestedModel(c, model),
+		Protocol:    protocol,
+		Body:        body,
+		RequestBody: contentModerationRequestBody(c),
 	}
 	if resolvedPlatform, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context()); ok {
 		input.Provider = resolvedPlatform

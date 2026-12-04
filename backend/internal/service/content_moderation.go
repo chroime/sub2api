@@ -21,6 +21,7 @@ import (
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"golang.org/x/sync/singleflight"
 )
@@ -320,7 +321,8 @@ type ContentModerationModelFilter struct {
 }
 
 type ContentModerationCheckInput struct {
-	riskControlLogOnly bool // Captured at admission and retained by asynchronous tasks.
+	riskControlLogOnly bool            // Captured at admission and retained by asynchronous tasks.
+	bodyMemoryContext  context.Context // Used only to reserve independently owned queued buffers.
 	RequestID          string
 	AccountID          int64
 	UserID             int64
@@ -334,6 +336,7 @@ type ContentModerationCheckInput struct {
 	Model              string
 	Protocol           string
 	Body               []byte
+	RequestBody        []byte // Original request when Body is reduced for moderation.
 }
 
 type ContentModerationInput struct {
@@ -414,6 +417,7 @@ type ContentModerationLog struct {
 	CategoryScores    map[string]float64           `json:"category_scores"`
 	ThresholdSnapshot map[string]float64           `json:"threshold_snapshot"`
 	InputExcerpt      string                       `json:"input_excerpt"`
+	InputContent      *string                      `json:"-"` // Loaded only by the input detail endpoint.
 	UpstreamLatencyMS *int                         `json:"upstream_latency_ms,omitempty"`
 	Error             string                       `json:"error"`
 	ViolationCount    int                          `json:"violation_count"`
@@ -490,6 +494,7 @@ type ContentModerationClearHashesResult struct {
 type ContentModerationRepository interface {
 	CreateLog(ctx context.Context, log *ContentModerationLog) error
 	ListLogs(ctx context.Context, filter ContentModerationLogFilter) ([]ContentModerationLog, *pagination.PaginationResult, error)
+	GetLogInput(ctx context.Context, id int64) (*ContentModerationLogInput, error)
 	// CountFlaggedByUserSince 统计窗口内计入封号的违规次数（排除 hash_block；
 	// excludeCyberPolicy 为 true 时额外排除 cyber_policy 行）。
 	CountFlaggedByUserSince(ctx context.Context, userID int64, since time.Time, excludeCyberPolicy bool) (int, error)
@@ -577,6 +582,7 @@ type contentModerationTask struct {
 	recordHash       bool
 	applySideEffects bool
 	enqueuedAt       time.Time
+	releaseBody      func()
 }
 
 type contentModerationKeyHealth struct {
@@ -653,6 +659,21 @@ func (s *ContentModerationService) Stop() {
 		s.stopOnce.Do(func() { close(s.stopCh) })
 		s.workers.Wait()
 	}
+	// Workers finish their active task; queued evidence will never be consumed.
+	// Admission checks stopCh under the same lock, so no lease can be stranded
+	// by a producer racing this drain.
+	s.asyncQueueMu.Lock()
+	for draining := true; draining; {
+		select {
+		case task := <-s.asyncQueue:
+			if task.releaseBody != nil {
+				task.releaseBody()
+			}
+		default:
+			draining = false
+		}
+	}
+	s.asyncQueueMu.Unlock()
 	s.waitRuntimeRefresh()
 }
 
@@ -891,6 +912,7 @@ func (s *ContentModerationService) TestAPIKeys(ctx context.Context, input TestCo
 }
 
 func (s *ContentModerationService) Check(ctx context.Context, input ContentModerationCheckInput) (decision *ContentModerationDecision, err error) {
+	input.bodyMemoryContext = ctx
 	allow := &ContentModerationDecision{Allowed: true, Action: ContentModerationActionAllow}
 	if s == nil || s.settingRepo == nil || s.repo == nil {
 		slog.Debug("content_moderation.skip_unavailable",
@@ -1402,16 +1424,19 @@ func (s *ContentModerationService) queueDisabled() bool {
 // silently ignoring enqueues (its channel was never initialised); services built
 // by NewContentModerationService allocate their channel on first use and grow it
 // on demand.
-func (s *ContentModerationService) enqueueTask(cfg *ContentModerationConfig, task contentModerationTask) (bool, int) {
+func (s *ContentModerationService) enqueueTask(cfg *ContentModerationConfig, task contentModerationTask) (bool, int, error) {
 	if s == nil {
-		return false, 0
+		return false, 0, nil
 	}
 	threshold := queueDropThreshold(cfg)
 	s.asyncQueueMu.Lock()
 	defer s.asyncQueueMu.Unlock()
+	if s.stopped() {
+		return false, threshold, nil
+	}
 	if s.asyncQueue == nil {
 		if !s.asyncQueueLazy {
-			return false, threshold
+			return false, threshold, nil
 		}
 		initial := contentModerationInitialQueueCapacity
 		if initial > threshold {
@@ -1421,17 +1446,65 @@ func (s *ContentModerationService) enqueueTask(cfg *ContentModerationConfig, tas
 		s.wakeWorkersLocked()
 	}
 	if len(s.asyncQueue) >= threshold {
-		return false, threshold
+		return false, threshold, nil
 	}
+	// Reserve before copying, and only after the queue admits another task.
+	// A separate scope charges the new copy in addition to the handler's source
+	// and keeps the reservation alive after the handler releases its scope.
+	retainedBytes := int64(len(task.input.Body)) + int64(len(task.input.RequestBody))
+	if task.log != nil {
+		retainedBytes = 0
+		if task.log.InputContent != nil {
+			retainedBytes = int64(len(*task.log.InputContent))
+		}
+	}
+	release, err := reserveContentModerationBodyMemory(task.input.bodyMemoryContext, retainedBytes)
+	if err != nil {
+		return false, threshold, err
+	}
+	task.releaseBody = release
+	if task.log == nil {
+		task.input.Body = bytes.Clone(task.input.Body)
+		task.input.RequestBody = bytes.Clone(task.input.RequestBody)
+	} else {
+		// Record tasks already own their formatted snapshot; the worker uses
+		// only the log, so retaining the raw upload here would duplicate it.
+		task.input.Body, task.input.RequestBody = nil, nil
+	}
+	task.input.bodyMemoryContext = nil
 	if len(s.asyncQueue) >= cap(s.asyncQueue) {
 		s.growAsyncQueueLocked(threshold)
 	}
 	select {
 	case s.asyncQueue <- task:
-		return true, threshold
+		return true, threshold, nil
 	default:
-		return false, threshold
+		release()
+		return false, threshold, nil
 	}
+}
+
+func reserveContentModerationBodyMemory(ctx context.Context, size int64) (func(), error) {
+	if ctx == nil || size == 0 {
+		return func() {}, nil
+	}
+	owned, release := pkghttputil.WithRequestBodyMemoryScope(ctx)
+	if err := pkghttputil.ReserveRequestBodyMemory(owned, size); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
+// CloneContentModerationRequestBody owns a copy for post-upstream evidence.
+// Call release when the background record finishes, including on error/panic.
+// Exhaustion must not fall back to retaining the caller's mutable buffer.
+func CloneContentModerationRequestBody(ctx context.Context, body []byte) ([]byte, func(), error) {
+	release, err := reserveContentModerationBodyMemory(ctx, int64(len(body)))
+	if err != nil {
+		return nil, func() {}, err
+	}
+	return bytes.Clone(body), release, nil
 }
 
 func (s *ContentModerationService) enqueueAsync(input ContentModerationCheckInput, cfg *ContentModerationConfig, content ContentModerationInput, hashText string) {
@@ -1444,12 +1517,16 @@ func (s *ContentModerationService) enqueueAsync(input ContentModerationCheckInpu
 		inputHash:  hashText,
 		enqueuedAt: time.Now(),
 	}
-	accepted, queueSize := s.enqueueTask(cfg, task)
+	accepted, queueSize, err := s.enqueueTask(cfg, task)
 	if accepted {
 		s.asyncEnqueued.Add(1)
 		return
 	}
-	slog.Warn("content_moderation.async_queue_full", "user_id", input.UserID, "endpoint", input.Endpoint, "queue_size", queueSize)
+	if err != nil {
+		slog.Warn("content_moderation.async_body_budget_exhausted", "user_id", input.UserID, "endpoint", input.Endpoint, "error", err)
+	} else {
+		slog.Warn("content_moderation.async_queue_full", "user_id", input.UserID, "endpoint", input.Endpoint, "queue_size", queueSize)
+	}
 	s.asyncDropped.Add(1)
 }
 
@@ -1457,7 +1534,7 @@ func (s *ContentModerationService) enqueueRecord(input ContentModerationCheckInp
 	if log == nil || s.queueDisabled() {
 		return
 	}
-	accepted, queueSize := s.enqueueTask(cfg, contentModerationTask{
+	accepted, queueSize, err := s.enqueueTask(cfg, contentModerationTask{
 		input:            input,
 		inputHash:        inputHash,
 		log:              log,
@@ -1470,11 +1547,15 @@ func (s *ContentModerationService) enqueueRecord(input ContentModerationCheckInp
 		s.asyncEnqueued.Add(1)
 		return
 	}
-	slog.Warn("content_moderation.record_queue_full",
-		"user_id", input.UserID,
-		"endpoint", input.Endpoint,
-		"action", log.Action,
-		"queue_size", queueSize)
+	if err != nil {
+		slog.Warn("content_moderation.record_body_budget_exhausted", "user_id", input.UserID, "endpoint", input.Endpoint, "action", log.Action, "error", err)
+	} else {
+		slog.Warn("content_moderation.record_queue_full",
+			"user_id", input.UserID,
+			"endpoint", input.Endpoint,
+			"action", log.Action,
+			"queue_size", queueSize)
+	}
 	s.asyncDropped.Add(1)
 }
 
@@ -1495,6 +1576,9 @@ func (s *ContentModerationService) worker(id int) {
 		}
 		func() {
 			defer cancel()
+			if task.releaseBody != nil {
+				defer task.releaseBody()
+			}
 			defer func() {
 				if r := recover(); r != nil {
 					slog.Error("content_moderation.worker_panic", "worker_id", id, "recover", r)
@@ -2231,6 +2315,7 @@ func (s *ContentModerationService) buildLog(input ContentModerationCheckInput, c
 		CategoryScores:    cloneFloatMap(scores),
 		ThresholdSnapshot: cloneFloatMap(cfg.Thresholds),
 		InputExcerpt:      trimRunes(redactContentModerationSecrets(text), maxModerationExcerptRunes),
+		InputContent:      contentModerationLogRequestSnapshot(input),
 		UpstreamLatencyMS: latency,
 		QueueDelayMS:      queueDelay,
 		Error:             errText,
@@ -3366,6 +3451,7 @@ type CyberPolicyRecordInput struct {
 	GroupName       string
 	Endpoint        string
 	Model           string
+	RequestBody     []byte
 	UpstreamMessage string
 	UpstreamBody    string
 	UpstreamStatus  int
@@ -3425,6 +3511,7 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 		Flagged:         true,
 		HighestCategory: "cyber_policy",
 		HighestScore:    1.0,
+		InputContent:    contentModerationRequestSnapshot(in.RequestBody),
 		Error:           trimRunes(redactContentModerationSecrets(errBody), maxModerationExcerptRunes*4),
 		CreatedAt:       time.Now(),
 	}
